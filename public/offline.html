@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#5420A8">
+    <title>You're offline | Koombo Seller</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: #f7f4fb; color: #1e1033; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+      main { max-width: 380px; }
+      img { width: 76px; height: 76px; object-fit: contain; }
+      h1 { margin: 18px 0 8px; font-size: 1.5rem; }
+      p { color: #6b6480; }
+      button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #5420a8; color: white; font: inherit; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/pwa-192.png" alt="Koombo Seller">
+      <h1>You're offline</h1>
+      <p>Reconnect to the internet to view your seller dashboard and shop data.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

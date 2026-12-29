@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getApiBaseUrl } from "../../../../lib/auth-config";
 import { connectSellerTelegram, createConnectNonce, openTelegramDeepLink, pollTelegramConnect } from "../../../../lib/telegram-connect";
+import SellerPwaSettings from "../../../components/SellerPwaSettings";
 
 type SellerProfile = {
   id?: string; _id?: string; fullName?: string; businessName?: string; email?: string; phone?: string;
@@ -223,12 +224,18 @@ export default function SellerDashboardPage() {
   const [telegramMessage, setTelegramMessage] = useState("");
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [messageAlert, setMessageAlert] = useState("");
-  const [browserNotificationsEnabled, setBrowserNotificationsEnabled] = useState(false);
   const seenMessageTimes = useMemo(() => new Map<string, string>(), []);
 
   useEffect(() => {
     const hour = new Date().getHours();
     setGreeting(hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
+  }, []);
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    if (requestedTab === "Messages" || requestedTab === "Listings" || requestedTab === "Orders" || requestedTab === "Profile") {
+      setTab(requestedTab);
+    }
   }, []);
 
   useEffect(() => {
@@ -308,12 +315,6 @@ export default function SellerDashboardPage() {
           const previous = seenMessageTimes.get(id);
           if (initialized && stamp && stamp !== previous) {
             freshCount += 1;
-            if (browserNotificationsEnabled && typeof Notification !== "undefined" && Notification.permission === "granted") {
-              new Notification(`New message about ${item.listingTitle || "your listing"}`, {
-                body: latest.text || "A buyer sent an attachment.",
-                tag: `koombo-message-${id}`,
-              });
-            }
           }
           seenMessageTimes.set(id, stamp);
         }
@@ -330,7 +331,7 @@ export default function SellerDashboardPage() {
     void refreshInbox();
     const timer = window.setInterval(() => void refreshInbox(), 4000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [browserNotificationsEnabled, seenMessageTimes]);
+  }, [seenMessageTimes]);
 
   useEffect(() => {
     if (!selectedConversationId) {
@@ -508,20 +509,6 @@ export default function SellerDashboardPage() {
       setNotice({ type: "err", text: cause instanceof Error ? cause.message : "Could not send your reply." });
     } finally {
       setSendingReply(false);
-    }
-  }
-
-  async function enableBrowserNotifications() {
-    if (typeof Notification === "undefined") {
-      setNotice({ type: "err", text: "This browser does not support desktop notifications." });
-      return;
-    }
-    const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
-    if (permission === "granted") {
-      setBrowserNotificationsEnabled(true);
-      setNotice({ type: "ok", text: "Browser message notifications are on while this dashboard is open." });
-    } else {
-      setNotice({ type: "err", text: "Allow notifications in your browser settings to receive message alerts." });
     }
   }
 
@@ -771,9 +758,7 @@ export default function SellerDashboardPage() {
                       <h2 className="m-0 text-[17px] font-bold">Buyer messages</h2>
                       <p className="m-0 mt-1 text-[12px] text-[#6B6480]">Refreshes automatically while this dashboard is open.</p>
                     </div>
-                    <button type="button" onClick={() => void enableBrowserNotifications()} className="min-h-[40px] rounded-xl border-0 bg-[#EFE8FB] px-3 text-[12px] font-bold text-[#5420A8]">
-                      {browserNotificationsEnabled ? "Browser alerts on" : "Enable browser alerts"}
-                    </button>
+                    <p className="m-0 text-[12px] leading-5 text-[#6B6480]">Enable push notifications in Profile → App &amp; notifications to receive alerts when Koombo is closed.</p>
                   </div>
                   {conversations.length === 0 ? (
                     <p className="m-0 p-8 text-center text-[14px] text-[#6B6480]">Buyer conversations will appear here as soon as someone messages one of your listings.</p>
@@ -842,6 +827,7 @@ export default function SellerDashboardPage() {
 
               {tab === "Profile" && (
                 <div className="mx-auto max-w-xl space-y-4">
+                  <SellerPwaSettings />
                   <section className={`${box} p-4`}>
                     <div className="flex items-start gap-3">
                       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#0088cc] text-white"><Icon name="Messages" /></span>

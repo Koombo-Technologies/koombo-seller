@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans } from 'next/font/google'
+import PwaInstallProvider from './components/PwaInstallProvider'
+import ServiceWorkerRegistration from './components/ServiceWorkerRegistration'
 import './globals.css'
 
 const jakartaSans = Plus_Jakarta_Sans({
@@ -10,17 +12,24 @@ const jakartaSans = Plus_Jakarta_Sans({
 })
 
 export const metadata: Metadata = {
-  title: 'Seller setup | Koombo',
-  description: 'Create your Koombo seller account and set up your shop.',
+  title: { default: 'Koombo Seller', template: '%s | Koombo Seller' },
+  applicationName: 'Koombo Seller',
+  description: 'Manage your Koombo shop, products, and customer conversations.',
   robots: { index: false, follow: false },
+  manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/favicon-v2.ico?v=20261122',
-    apple: '/apple-icon.png?v=20261122',
+    icon: [
+      { url: '/favicon-v2.ico?v=20261122', type: 'image/x-icon' },
+      { url: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
+  appleWebApp: { capable: true, title: 'Koombo', statusBarStyle: 'default' },
 }
 
 export const viewport: Viewport = {
-  themeColor: '#806091',
+  themeColor: '#5420A8',
   width: 'device-width',
   initialScale: 1,
 }
@@ -28,7 +37,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={jakartaSans.variable}>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        <PwaInstallProvider>
+          <ServiceWorkerRegistration />
+          {children}
+        </PwaInstallProvider>
+      </body>
     </html>
   )
 }
