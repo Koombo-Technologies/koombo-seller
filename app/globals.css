@@ -1,0 +1,239 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-jakarta), sans-serif;
+  --font-display: var(--font-jakarta), sans-serif;
+  --font-body: var(--font-jakarta), sans-serif;
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #eef2ff;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-500: #4f46e5;
+  --color-indigo-600: #4f46e5;
+  --color-indigo-700: #4338ca;
+  --color-indigo-800: #3730a3;
+  --color-indigo-900: #312e81;
+  --color-indigo-950: #312e81;
+  --color-purple-50: #eef2ff;
+  --color-purple-100: #eef2ff;
+  --color-purple-200: #c7d2fe;
+  --color-purple-300: #a5b4fc;
+  --color-purple-400: #818cf8;
+  --color-purple-500: #4f46e5;
+  --color-purple-600: #4f46e5;
+  --color-purple-700: #4338ca;
+  --color-purple-800: #3730a3;
+  --color-purple-900: #312e81;
+  --color-purple-950: #312e81;
+  --color-violet-50: #eef2ff;
+  --color-violet-100: #eef2ff;
+  --color-violet-200: #c7d2fe;
+  --color-violet-300: #a5b4fc;
+  --color-violet-400: #818cf8;
+  --color-violet-500: #4f46e5;
+  --color-violet-600: #4f46e5;
+  --color-violet-700: #4338ca;
+  --color-violet-800: #3730a3;
+  --color-violet-900: #312e81;
+  --color-violet-950: #312e81;
+}
+
+:root {
+  --font-heading: var(--font-jakarta), sans-serif;
+  --font-body: var(--font-jakarta), sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 110px;
+  }
+
+  body {
+    color: #222222;
+    background: #f5f5f3;
+    font-family: var(--font-jakarta), sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: inherit;
+    font-family: inherit;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+    margin: 0 0 0.65em;
+  }
+
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  h3 { font-size: 16px; }
+  h4, h5, h6 { font-size: 15px; }
+}
+
+.kb-hero-title {
+  font-size: clamp(2.4rem, 6vw, 4.6rem);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  font-weight: 900;
+}
+
+.kb-section-title {
+  font-size: clamp(2.1rem, 4vw, 3.3rem);
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+  font-weight: 900;
+}
+
+.kb-section-subtitle {
+  font-size: clamp(1rem, 1.3vw, 1.2rem);
+  line-height: 1.7;
+  letter-spacing: -0.015em;
+  color: rgba(32, 32, 32, 0.82);
+}
+
+.kb-body-copy {
+  font-size: clamp(0.98rem, 1vw, 1.12rem);
+  line-height: 1.7;
+  letter-spacing: -0.01em;
+}
+
+:root {
+  --primary-color: #4f46e5;
+  --primary-color-dark: #312e81;
+  --primary-color-soft: #eef2ff;
+  --lilac-50: #eef2ff;
+  --lilac-100: #eef2ff;
+  --lilac-200: #c7d2fe;
+  --lilac-300: #a5b4fc;
+  --lilac-400: #818cf8;
+  --lilac-500: #4f46e5;
+  --lilac-600: #4f46e5;
+  --lilac-700: #4338ca;
+  --lilac-800: #3730a3;
+  --lilac-900: #312e81;
+}
+
+/* Keep older screens that use literal brand colors aligned with the lilac
+   palette without requiring fragile one-off class rewrites. */
+[class*="bg-[#5B21B6]"],
+[class*="bg-[#5420A8]"],
+[class*="bg-[#4C1D95]"],
+[class*="bg-[#35106F]"],
+[class*="bg-[#6D28D9]"],
+[class*="bg-[#6B21A8]"],
+[class*="bg-[#3A1D6E]"] {
+  background-color: var(--lilac-600) !important;
+}
+
+[class*="hover:bg-[#4C1D95]"]:hover,
+[class*="hover:bg-[#35106F]"]:hover,
+[class*="hover:bg-[#3B1675]"]:hover {
+  background-color: var(--lilac-800) !important;
+}
+
+[class*="text-[#5B21B6]"],
+[class*="text-[#5420A8]"],
+[class*="text-[#6D28D9]"],
+[class*="text-[#6B21A8]"],
+[class*="text-[#3A1D6E]"] {
+  color: var(--lilac-700) !important;
+}
+
+[class*="border-[#5B21B6]"],
+[class*="border-[#5420A8]"],
+[class*="border-[#6D28D9]"],
+[class*="border-[#6B21A8]"],
+[class*="hover:border-violet-"],
+[class*="ring-[#5420A8]"],
+[class*="outline-[#5420A8]"],
+[class*="focus:border-[#5B21B6]"]:focus,
+[class*="focus:ring-[#5B21B6]"]:focus {
+  border-color: var(--lilac-500) !important;
+  --tw-ring-color: var(--lilac-400) !important;
+}
+
+[stroke="#5420A8"] {
+  stroke: var(--lilac-600);
+}
+
+[fill="#5420A8"] {
+  fill: var(--lilac-600);
+}
+
+[data-scroll-reveal],
+.fade-scroll-section,
+.scroll-reveal {
+  opacity: 0;
+  filter: blur(8px);
+  transform: translateY(32px) scale(0.985);
+  transition:
+    opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform, filter;
+}
+
+[data-scroll-reveal].is-visible,
+.fade-scroll-section.is-visible,
+.scroll-reveal.is-visible {
+  opacity: 1;
+  filter: blur(0);
+  transform: translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  [data-scroll-reveal],
+  .fade-scroll-section,
+  .scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+}
+
+/* Render page and banner content immediately. Effects should never hide
+   primary content while JavaScript or a deployment CDN is initializing. */
+[data-scroll-reveal],
+.fade-scroll-section,
+.scroll-reveal {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  will-change: auto;
+}
+
+/* Final orange palette: replace remaining teal/cyan/blue accents. */
+[class*="bg-teal-"], [class*="bg-cyan-"], [class*="bg-sky-"], [class*="bg-blue-"] { background-color: #FF8A3D !important; }
+[class*="text-teal-"], [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"] { color: #F97316 !important; }
+[class*="border-teal-"], [class*="border-cyan-"], [class*="border-sky-"], [class*="border-blue-"] { border-color: #FF8A3D !important; }
+[class*="ring-teal-"], [class*="ring-cyan-"], [class*="ring-sky-"], [class*="ring-blue-"], [class*="focus:ring-cyan-"] { --tw-ring-color: #FF8A3D !important; }
+[class*="from-teal-"], [class*="from-cyan-"], [class*="from-sky-"], [class*="from-blue-"] { --tw-gradient-from: #FF8A3D var(--tw-gradient-from-position) !important; }
+[class*="via-teal-"], [class*="via-cyan-"], [class*="via-sky-"], [class*="via-blue-"] { --tw-gradient-via: #FF9F5A var(--tw-gradient-via-position) !important; }
+[class*="to-teal-"], [class*="to-cyan-"], [class*="to-sky-"], [class*="to-blue-"] { --tw-gradient-to: #F97316 var(--tw-gradient-to-position) !important; }
+[class*="bg-[#0B4F63]"], [class*="bg-[#0B7285]"], [class*="bg-[#0A5566]"], [class*="bg-[#0E7490]"], [class*="bg-[#0D9488]"], [class*="bg-[#14B8A6]"] { background-color: #FF8A3D !important; }
+[class*="text-[#0B4F63]"], [class*="text-[#0B7285]"], [class*="text-[#0A5566]"], [class*="text-[#0E7490]"], [class*="text-[#0D9488]"], [class*="text-[#14B8A6]"] { color: #F97316 !important; }
