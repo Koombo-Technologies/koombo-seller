@@ -12,7 +12,7 @@ const SCRIPT_ID = "google-identity-services";
 
 export function googleOriginSetupMessage(): string {
   if (typeof window === "undefined") return "";
-  return `Google blocked this sign-in because the current origin (${window.location.origin}) is not authorized. In Google Cloud Console, add ${window.location.origin} under OAuth 2.0 Client > Authorized JavaScript origins, then redeploy the frontend.`;
+  return `Google sign-in could not initialize for ${window.location.origin}. Confirm that the frontend and backend use the same Google web client ID and that this origin is authorized; no origin changes are required if it is already listed.`;
 }
 
 let scriptPromise: Promise<void> | null = null;

@@ -6,7 +6,7 @@
  */
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import GoogleButton from '../../components/GoogleButton';
 import { getApiBaseUrl } from '../../../lib/auth-config';
 import { getSellerAppUrl } from '../../../lib/seller-app-url';
@@ -22,24 +22,30 @@ const inputClass =
   'block h-12 w-full rounded-xl border border-stone-200 bg-white px-4 text-base text-stone-900 outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-[#5B21B6] focus:ring-4 focus:ring-[#5B21B6]/15 disabled:bg-stone-50 disabled:text-stone-400';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function safeNext(value: string | null) {
+  return value?.startsWith('/') && !value.startsWith('//') ? value : null;
+}
+
 export default function SellerSignInPage() {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    const requestedEmail = new URLSearchParams(window.location.search).get('email');
+    const params = new URLSearchParams(window.location.search);
+    const requestedEmail = params.get('email');
     if (requestedEmail) setEmail(requestedEmail.trim().toLowerCase());
-
-    const sellerId = localStorage.getItem('seller_id') || localStorage.getItem('sellerId');
-    const sellerToken = localStorage.getItem('seller_token') || localStorage.getItem('token');
-    if (sellerId && sellerToken) {
-      window.location.replace(getSellerAppUrl(`/seller/dashboard/${encodeURIComponent(sellerId)}#seller_token=${encodeURIComponent(sellerToken)}`));
+    if (params.get('reason') === 'account-exists') {
+      setError('An account already uses this email. Sign in to continue, or use Google if you originally registered with Google.');
     }
   }, []);
 
   function destination(id: string, token: string) {
+    const query = new URLSearchParams(window.location.search);
+    const next = safeNext(query.get('next'));
+    if (next) return getSellerAppUrl(next);
     return getSellerAppUrl(`/seller/dashboard/${encodeURIComponent(id)}#seller_token=${encodeURIComponent(token)}`);
   }
 
@@ -67,15 +73,22 @@ export default function SellerSignInPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_BASE}/api/sellers/auth/google`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ credential }),
+      const response = await fetch('/api/sellers/auth/google', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        signal: AbortSignal.timeout(65000), body: JSON.stringify({ credential }),
       });
       const data = await response.json().catch(() => null);
+      if (response.status === 409 && data?.code === 'SELLER_REGISTRATION_REQUIRED') {
+        window.location.assign(CREATE_ACCOUNT_HREF);
+        return;
+      }
       if (response.status === 404) throw new Error('Google seller sign-in is unavailable right now. Please use email and password.');
       if (!response.ok) throw new Error(data?.error || data?.message || 'Google sign-in failed. Try email and password instead.');
       startSession(data);
     } catch (cause) {
-      setError(friendly(cause, 'Google sign-in failed. Please try again.'));
+      setError(cause instanceof Error && cause.name === 'TimeoutError'
+        ? 'Google sign-in timed out. Please try again.'
+        : friendly(cause, 'Google sign-in failed. Please try again.'));
       setLoading(false);
     }
   }
@@ -98,7 +111,8 @@ export default function SellerSignInPage() {
     setError('');
     try {
       const response = await fetch(`${API_BASE}/api/sellers/auth/login`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: submittedEmail, password }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        signal: AbortSignal.timeout(30000), body: JSON.stringify({ email: submittedEmail, password }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -107,7 +121,9 @@ export default function SellerSignInPage() {
       }
       startSession(data);
     } catch (cause) {
-      setError(friendly(cause, 'Something went wrong. Please try again.'));
+      setError(cause instanceof Error && cause.name === 'TimeoutError'
+        ? 'Sign-in timed out. Please try again.'
+        : friendly(cause, 'Something went wrong. Please try again.'));
       setLoading(false);
     }
   }
@@ -118,7 +134,7 @@ export default function SellerSignInPage() {
           Desktop (lg+): full-bleed, the photo covers the left side under the header with a slanted right edge. */}
       <main className="ks flex min-h-[100dvh] flex-col bg-white px-0 pb-0 pt-0 text-[#1E1033] sm:bg-[#F3EDFC] sm:px-6 sm:pb-8 sm:pt-8 lg:bg-white lg:px-0 lg:pb-0 lg:pt-0">
         <style jsx global>{`
-          .ks, .ks input, .ks button { font-family: var(--font-jakarta), sans-serif; }
+          .ks, .ks input, .ks button { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
           @keyframes ks-rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
           .ks-rise { animation: ks-rise .5s cubic-bezier(.16,1,.3,1) both; }
           @media (prefers-reduced-motion: reduce) { .ks-rise { animation: none; } }
@@ -201,6 +217,7 @@ export default function SellerSignInPage() {
                       onChange={(event) => { setEmail(event.target.value); setError(''); }}
                       aria-invalid={Boolean(error)}
                     />
+                    {EMAIL_PATTERN.test(email.trim()) && <Check size={18} aria-label="Valid email format" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-emerald-600" />}
                   </div>
                 </div>
 
@@ -219,9 +236,11 @@ export default function SellerSignInPage() {
                       placeholder="Enter your password"
                       required
                       disabled={loading}
-                      onChange={() => setError('')}
+                      value={password}
+                      onChange={(event) => { setPassword(event.target.value); setError(''); }}
                       aria-invalid={Boolean(error)}
                     />
+                    {password.length > 0 && <Check size={18} aria-label="Password entered" className="pointer-events-none absolute right-12 top-1/2 -translate-y-1/2 text-emerald-600" />}
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}

@@ -1,12 +1,11 @@
-
 "use client";
 
 import {
   FormEvent,
+  type DragEvent,
   useEffect,
   useRef,
   useState,
-  DragEvent,
 } from "react";
 import { useRouter } from "next/navigation";
 import { getApiBaseUrl } from "../../../lib/auth-config";
@@ -28,7 +27,25 @@ type ProductForm = {
   subcategory: string;
   condition: string;
   price: string;
+  discountPercent: string;
   stock: string;
+  productDetails: Record<string, string>;
+};
+
+const PRODUCT_DETAIL_LABELS: Record<string, string> = {
+  productType: "Product type",
+  brand: "Brand",
+  model: "Model",
+  color: "Color",
+  size: "Size",
+  material: "Material",
+  storage: "Storage",
+  ram: "RAM",
+  author: "Author",
+  isbn: "ISBN",
+  ingredients: "Ingredients",
+  weight: "Weight",
+  expiryDate: "Expiry date",
 };
 
 const CATEGORIES = [
@@ -58,8 +75,212 @@ const INITIAL_FORM: ProductForm = {
   subcategory: "",
   condition: "New",
   price: "",
+  discountPercent: "",
   stock: "1",
+  productDetails: {},
 };
+
+// Animated AI sparkles. Motion stops for users who prefer reduced motion.
+function AiSparkles({ className = "h-6 w-6" }: { className?: string }) {
+  const star = "M12 2c.9 5.4 4.6 9.1 10 10-5.4.9-9.1 4.6-10 10-.9-5.4-4.6-9.1-10-10 5.4-.9 9.1-4.6 10-10z";
+
+  return (
+    <span className={`relative inline-block shrink-0 ${className}`} aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className="absolute bottom-0 left-0 h-[75%] w-[75%] animate-[spin_6s_linear_infinite] motion-reduce:animate-none"
+      >
+        <path d={star} />
+      </svg>
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className="absolute right-0 top-0 h-[45%] w-[45%] animate-pulse motion-reduce:animate-none"
+      >
+        <path d={star} />
+      </svg>
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className="absolute bottom-0 right-0 h-[30%] w-[30%] animate-pulse [animation-delay:700ms] motion-reduce:animate-none"
+      >
+        <path d={star} />
+      </svg>
+    </span>
+  );
+}
+
+type PayoutMethod = "mtn_momo" | "telecel_cash" | "at_money" | "bank";
+
+type PaymentDetails = {
+  payoutMethod: PayoutMethod | "";
+  accountName: string;
+  mobileMoneyNumber: string;
+  bankName: string;
+  bankAccountNumber: string;
+};
+
+type PaymentErrors = Partial<Record<keyof PaymentDetails, string>>;
+
+const EMPTY_PAYMENT: PaymentDetails = {
+  payoutMethod: "",
+  accountName: "",
+  mobileMoneyNumber: "",
+  bankName: "",
+  bankAccountNumber: "",
+};
+
+const METHODS: { id: PayoutMethod; label: string; badge: string; style: string }[] = [
+  { id: "mtn_momo", label: "MTN Mobile Money", badge: "MTN", style: "bg-[#FFCC00] text-black" },
+  { id: "telecel_cash", label: "Telecel Cash", badge: "T", style: "bg-[#E30613] text-white" },
+  { id: "at_money", label: "AT Money", badge: "AT", style: "bg-[#0B3D91] text-white" },
+  { id: "bank", label: "Bank Account", badge: "🏦", style: "bg-[#EEE7F8] text-[#5420A8]" },
+];
+
+// Keeps only the fields that belong to the chosen method.
+function normalizePayment(d: PaymentDetails): PaymentDetails {
+  const isBank = d.payoutMethod === "bank";
+  const phone = d.mobileMoneyNumber.replace(/[\s-]/g, "").replace(/^(\+?233)/, "0");
+  return {
+    payoutMethod: d.payoutMethod,
+    accountName: isBank ? d.accountName.trim() : "",
+    mobileMoneyNumber: isBank ? "" : phone,
+    bankName: isBank ? d.bankName.trim() : "",
+    bankAccountNumber: isBank ? d.bankAccountNumber.replace(/[\s-]/g, "") : "",
+  };
+}
+
+function validatePayment(details: PaymentDetails): PaymentErrors {
+  const d = normalizePayment(details);
+  const errors: PaymentErrors = {};
+  if (!d.payoutMethod) return { payoutMethod: "Choose how you want to be paid." };
+  if (d.payoutMethod === "bank") {
+    if (d.accountName.length < 2) errors.accountName = "Enter the account holder's name.";
+    if (d.bankName.length < 2) errors.bankName = "Enter your bank's name.";
+    if (!/^\d{8,20}$/.test(d.bankAccountNumber)) errors.bankAccountNumber = "Enter an account number of 8 to 20 digits.";
+  } else if (!/^0[235]\d{8}$/.test(d.mobileMoneyNumber)) {
+    errors.mobileMoneyNumber = "Enter a Ghana mobile number, such as 0241234567 or +233241234567.";
+  }
+  return errors;
+}
+
+async function request(apiBase: string, token: string, body?: PaymentDetails) {
+  const response = await fetch(`${apiBase}/api/sellers/auth/payment-details`, {
+    method: body ? "PUT" : "GET",
+    credentials: "include",
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error || "Could not reach your payment details. Try again.");
+  const saved = data?.paymentDetails;
+  return saved ? ({ ...EMPTY_PAYMENT, ...saved } as PaymentDetails) : null;
+}
+
+const loadPayment = (apiBase: string, token: string) => request(apiBase, token);
+const savePayment = (apiBase: string, token: string, d: PaymentDetails) =>
+  request(apiBase, token, normalizePayment(d));
+
+type Props = {
+  value: PaymentDetails;
+  errors: PaymentErrors;
+  loading: boolean;
+  saving: boolean;
+  message: string;
+  onChange: (value: PaymentDetails) => void;
+  onSave: () => void;
+};
+
+function PaymentDetailsSection({ value, errors, loading, saving, message, onChange, onSave }: Props) {
+  function field(key: Exclude<keyof PaymentDetails, "payoutMethod">, label: string, placeholder: string, mode: "text" | "tel" | "numeric" = "text") {
+    return (
+      <label className="block text-[13px] font-bold text-[#30243F]">
+        {label}
+        <input
+          type={mode === "tel" ? "tel" : "text"}
+          inputMode={mode}
+          value={value[key]}
+          placeholder={placeholder}
+          aria-invalid={Boolean(errors[key])}
+          aria-describedby={errors[key] ? `${key}-error` : undefined}
+          onChange={(event) => onChange({ ...value, [key]: event.target.value })}
+          className="mt-2 h-[54px] w-full rounded-2xl border border-[#EAE8F0] bg-[#FAFAFC] px-4 text-[16px] font-medium text-[#251A36] outline-none transition focus:border-[#5420A8] focus:bg-white focus:ring-4 focus:ring-[#5420A8]/[0.07]"
+        />
+        {errors[key] && (
+          <span id={`${key}-error`} className="mt-1.5 block text-[11px] font-medium text-red-700">{errors[key]}</span>
+        )}
+      </label>
+    );
+  }
+
+  return (
+    <section id="payment-details" className="scroll-mt-20 rounded-[26px] border border-[#F0EDF4] bg-white p-5 shadow-[0_4px_20px_rgba(36,19,63,0.025)] sm:p-6">
+      <h3 className="text-[15px] font-extrabold">How should we pay you?</h3>
+      <p className="mt-1 text-[11px] leading-5 text-[#96909F]">
+        Choose where you want to receive your earnings from Koombo sales. Make sure your payment details are correct.
+      </p>
+
+      <fieldset disabled={loading || saving} className="mt-5 space-y-5 disabled:opacity-60">
+        <legend className="sr-only">Payout method</legend>
+
+        <div className="grid grid-cols-2 gap-3">
+          {METHODS.map((method) => {
+            const selected = value.payoutMethod === method.id;
+            return (
+              <label
+                key={method.id}
+                className={`relative flex cursor-pointer flex-col items-start gap-3 rounded-2xl border-2 p-4 transition focus-within:ring-4 focus-within:ring-[#5420A8]/20 ${selected ? "border-[#5420A8] bg-[#F5F1FA]" : "border-[#EAE8F0] hover:border-[#BBA8DB]"}`}
+              >
+                <input
+                  type="radio"
+                  name="payoutMethod"
+                  className="sr-only"
+                  checked={selected}
+                  onChange={() => onChange({ ...value, payoutMethod: method.id })}
+                />
+                <span aria-hidden="true" className={`flex h-10 w-12 items-center justify-center rounded-xl text-[13px] font-black ${method.style}`}>{method.badge}</span>
+                <span className="text-[12px] font-extrabold">{method.label}</span>
+                <span aria-hidden="true" className={`absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-bold ${selected ? "border-[#5420A8] bg-[#5420A8] text-white" : "border-[#D5CFDF] text-transparent"}`}>✓</span>
+              </label>
+            );
+          })}
+        </div>
+        {errors.payoutMethod && <p role="alert" className="text-[11px] font-medium text-red-700">{errors.payoutMethod}</p>}
+
+        {value.payoutMethod && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {value.payoutMethod === "bank" ? (
+              <>
+                {field("accountName", "Account holder name", "Name on the account")}
+                {field("bankName", "Bank name", "e.g. GCB Bank")}
+                {field("bankAccountNumber", "Account number", "Your account number", "numeric")}
+              </>
+            ) : (
+              field("mobileMoneyNumber", "Mobile money number", "0241234567 or +233241234567", "tel")
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onSave}
+          className="h-12 w-full rounded-xl bg-[#F1EBFA] text-[12px] font-extrabold text-[#5420A8] transition hover:bg-[#E8DEF6]"
+        >
+          {saving ? "Saving payment details..." : "Save payment details"}
+        </button>
+      </fieldset>
+
+      <p role="status" className="mt-3 text-center text-[11px] text-[#746783]">
+        {loading ? "Loading your payment details..." : message}
+      </p>
+    </section>
+  );
+}
 
 async function extractVideoFrames(file: File): Promise<File[]> {
   const sourceUrl = URL.createObjectURL(file);
@@ -71,8 +292,15 @@ async function extractVideoFrames(file: File): Promise<File[]> {
 
   try {
     await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error("Could not read this video. Try another file."));
+      const finish = (error?: Error) => {
+        window.clearTimeout(timeout);
+        video.onloadeddata = null;
+        video.onerror = null;
+        error ? reject(error) : resolve();
+      };
+      const timeout = window.setTimeout(() => finish(new Error("Timed out reading this video. Try a shorter or different file.")), 15000);
+      video.onloadeddata = () => finish();
+      video.onerror = () => finish(new Error("Could not read this video. Try another file."));
     });
 
     if (!Number.isFinite(video.duration) || video.duration <= 0) {
@@ -108,7 +336,8 @@ async function extractVideoFrames(file: File): Promise<File[]> {
 
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-      if (blob) frames.push(new File([blob], `video-frame-${index + 1}.jpg`, { type: "image/jpeg" }));
+      if (!blob || blob.size === 0) throw new Error("Could not prepare a video frame for AI analysis.");
+      frames.push(new File([blob], `video-frame-${index + 1}.jpg`, { type: "image/jpeg" }));
     }
 
     if (!frames.length) throw new Error("No usable frames could be read from this video.");
@@ -126,26 +355,41 @@ export default function CreateListingPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
-  const previewsRef = useRef<string[]>([]);
   const videoPreviewRef = useRef("");
+  const skipVideoPromptRef = useRef(false);
 
   const [seller, setSeller] = useState<Seller | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
+  const [photoProgress, setPhotoProgress] = useState<number[]>([]);
+  const [replacementPhotoIndex, setReplacementPhotoIndex] = useState<number | null>(null);
   const [video, setVideo] = useState<File | null>(null);
   const [videoPreview, setVideoPreview] = useState("");
+  const [videoPromptOpen, setVideoPromptOpen] = useState(false);
   const [mediaMode, setMediaMode] = useState<"photos" | "video">("photos");
 
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiProgress, setAiProgress] = useState(0);
+  const [aiStage, setAiStage] = useState("Preparing media");
   const [busy, setBusy] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
-  const [dragging, setDragging] = useState(false);
 
   const [form, setForm] = useState<ProductForm>(INITIAL_FORM);
+  const [showUsd, setShowUsd] = useState(false);
+  const [usdRate, setUsdRate] = useState<number | null>(null);
+  const [usdLoading, setUsdLoading] = useState(false);
+  const [usdError, setUsdError] = useState("");
 
   const [aiGenerated, setAiGenerated] = useState(false);
+
+  const [payment, setPayment] = useState<PaymentDetails>(EMPTY_PAYMENT);
+  const [paymentErrors, setPaymentErrors] = useState<PaymentErrors>({});
+  const [paymentLoading, setPaymentLoading] = useState(true);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState("");
 
   // Restore seller authentication
   useEffect(() => {
@@ -178,13 +422,90 @@ export default function CreateListingPage() {
       });
   }, [router]);
 
-  previewsRef.current = previews;
+  // Prefill saved payout details.
+  useEffect(() => {
+    const token = localStorage.getItem("seller_token") || localStorage.getItem("token");
+    if (!token) return;
+
+    loadPayment(getApiBaseUrl(), token)
+      .then((saved) => {
+        if (saved) setPayment(saved);
+      })
+      .catch(() => setPaymentMessage("We couldn't load saved payment details. Enter them below or refresh."))
+      .finally(() => setPaymentLoading(false));
+  }, []);
+
+  function changePayment(value: PaymentDetails) {
+    setPayment(value);
+    setPaymentErrors({});
+    setPaymentMessage("");
+  }
+
+  // Validates and saves. Returns true only when the server accepted the details.
+  async function persistPayment() {
+    const errors = validatePayment(payment);
+    setPaymentErrors(errors);
+    if (Object.keys(errors).length) {
+      document.getElementById("payment-details")?.scrollIntoView({ behavior: "smooth" });
+      return false;
+    }
+
+    setPaymentSaving(true);
+    setPaymentMessage("");
+    try {
+      const token = localStorage.getItem("seller_token") || localStorage.getItem("token") || "";
+      const saved = await savePayment(getApiBaseUrl(), token, payment);
+      if (saved) setPayment(saved);
+      setPaymentMessage("Payment details saved.");
+      return true;
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not save payment details.";
+      setPaymentMessage(message);
+      setError(message);
+      return false;
+    } finally {
+      setPaymentSaving(false);
+    }
+  }
+
   videoPreviewRef.current = videoPreview;
 
-  // Clean up local media previews when the page unmounts.
+  // Keep the AI progress moving while media analysis is in flight, capped until success.
+  useEffect(() => {
+    if (!aiBusy) return;
+    const timer = window.setInterval(() => {
+      setAiProgress((current) => Math.min(90, current + 1));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [aiBusy]);
+
+  useEffect(() => {
+    if (!showUsd) return;
+    const controller = new AbortController();
+    setUsdLoading(true);
+    setUsdError("");
+    fetch("https://open.er-api.com/v6/latest/GHS", { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !Number.isFinite(Number(data?.rates?.USD))) {
+          throw new Error("Exchange rates are currently unavailable.");
+        }
+        setUsdRate(Number(data.rates.USD));
+      })
+      .catch((cause) => {
+        if (cause instanceof Error && cause.name === "AbortError") return;
+        setUsdError(cause instanceof Error ? cause.message : "Could not load the exchange rate.");
+        setUsdRate(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setUsdLoading(false);
+      });
+    return () => controller.abort();
+  }, [showUsd]);
+
+  // Clean up the local video preview when the page unmounts.
   useEffect(() => {
     return () => {
-      previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
       if (videoPreviewRef.current) URL.revokeObjectURL(videoPreviewRef.current);
     };
   }, []);
@@ -199,43 +520,101 @@ export default function CreateListingPage() {
     }));
   }
 
-  // Add product photos
-  function addPhotos(files: FileList | File[]) {
-    const selected = Array.from(files).filter((file) =>
-      file.type.startsWith("image/")
-    );
-
-    setPhotos((current) => {
-      const remaining = Math.max(0, 5 - current.length);
-      const additions = selected.slice(0, remaining);
-
-      setPreviews((previous) => [
-        ...previous,
-        ...additions.map((file) => URL.createObjectURL(file)),
-      ]);
-
-      return [...current, ...additions];
+  function updatePhotoProgress(index: number, progress: number) {
+    setPhotoProgress((current) => {
+      const next = [...current];
+      next[index] = progress;
+      return next;
     });
+  }
 
-    setError("");
+  function readPhoto(file: File, index: number) {
+    const reader = new FileReader();
+    reader.onprogress = (event) => {
+      if (event.lengthComputable) {
+        updatePhotoProgress(index, Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    reader.onload = () => {
+      setPreviews((current) => {
+        const next = [...current];
+        next[index] = String(reader.result || "");
+        return next;
+      });
+      updatePhotoProgress(index, 100);
+    };
+    reader.onerror = () => {
+      setError(`Could not read ${file.name}. Please choose another photo.`);
+      updatePhotoProgress(index, 0);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Add product photos without nesting state updates inside a state updater.
+  function addPhotos(files: FileList | File[], startAt = photos.length) {
+    const incoming = Array.from(files);
+    if (!incoming.length) return;
+    const selected = incoming.filter((file) => file.type.startsWith("image/") && file.size <= 10 * 1024 * 1024);
+    if (!selected.length) {
+      setError(incoming.some((file) => file.size > 10 * 1024 * 1024)
+        ? "Each photo must be 10 MB or smaller."
+        : "Choose image files for the photo slots.");
+      return;
+    }
+    const nextPhotos = [...photos];
+    const nextPreviews = [...previews];
+    const nextProgress = [...photoProgress];
+    const reads: { file: File; index: number }[] = [];
+    const requestedIndex = Math.min(startAt, nextPhotos.length);
+    let cursor = 0;
+
+    if (requestedIndex < nextPhotos.length) {
+      nextPhotos[requestedIndex] = selected[0];
+      nextPreviews[requestedIndex] = "";
+      nextProgress[requestedIndex] = 0;
+      reads.push({ file: selected[0], index: requestedIndex });
+      cursor = 1;
+    }
+
+    for (; cursor < selected.length && nextPhotos.length < 5; cursor += 1) {
+      const index = nextPhotos.length;
+      nextPhotos.push(selected[cursor]);
+      nextPreviews.push("");
+      nextProgress.push(0);
+      reads.push({ file: selected[cursor], index });
+    }
+
+    setPhotos(nextPhotos);
+    setPreviews(nextPreviews);
+    setPhotoProgress(nextProgress);
+    reads.forEach(({ file, index }) => readPhoto(file, index));
+    setError(incoming.some((file) => file.size > 10 * 1024 * 1024)
+      ? "Each photo must be 10 MB or smaller."
+      : incoming.some((file) => !file.type.startsWith("image/"))
+        ? "Choose image files for the photo slots."
+        : "");
   }
 
   function removePhoto(index: number) {
-    setPhotos((current) => current.filter((_, i) => i !== index));
-
-    setPreviews((current) => {
-      URL.revokeObjectURL(current[index]);
-
-      return current.filter((_, i) => i !== index);
-    });
+    setPhotos((current) => current.filter((_, photoIndex) => photoIndex !== index));
+    setPreviews((current) => current.filter((_, photoIndex) => photoIndex !== index));
+    setPhotoProgress((current) => current.filter((_, photoIndex) => photoIndex !== index));
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
+    const index = Number(event.currentTarget.dataset.slotIndex);
     event.preventDefault();
     setDragging(false);
-
-    addPhotos(event.dataTransfer.files);
+    if (event.dataTransfer.files.length) addPhotos(event.dataTransfer.files, Number.isInteger(index) ? index : photos.length);
   }
+
+  const readyPhotoCount = photoProgress.filter((progress) => progress >= 100).length;
+  const overallPhotoProgress = Math.round(photoProgress.reduce((total, progress) => total + progress, 0) / 5);
+  const originalPrice = Number(form.price);
+  const discountPercent = Math.min(99, Math.max(0, Number(form.discountPercent) || 0));
+  const buyerPrice = Number.isFinite(originalPrice) && originalPrice > 0
+    ? Math.round(originalPrice * (1 - discountPercent / 100) * 100) / 100
+    : 0;
 
   function addVideo(file?: File) {
     if (!file) return;
@@ -274,7 +653,16 @@ export default function CreateListingPage() {
       return;
     }
 
+    const token = localStorage.getItem("seller_token") || localStorage.getItem("token");
+    if (!token) {
+      setError("Your seller session has expired. Sign in again to use AI analysis.");
+      router.replace("/seller/signin");
+      return;
+    }
+
     setAiBusy(true);
+    setAiProgress(0);
+    setAiStage("Preparing media");
     setError("");
 
     try {
@@ -282,19 +670,45 @@ export default function CreateListingPage() {
       const analysisImages = mediaMode === "video" && video
         ? await extractVideoFrames(video)
         : photos;
+      if (!analysisImages.length || analysisImages.length > 5) {
+        throw new Error("AI analysis needs between one and five readable product images or video frames.");
+      }
+      const totalBytes = analysisImages.reduce((total, image) => total + image.size, 0);
+      if (analysisImages.some((image) => !image.type.startsWith("image/") || image.size > 10 * 1024 * 1024) || totalBytes > 50 * 1024 * 1024) {
+        throw new Error("Use up to five images (10 MB each, 50 MB total) for AI analysis.");
+      }
       body.append("mediaType", mediaMode);
       analysisImages.forEach((image) => body.append("images", image, image.name));
-      const token = localStorage.getItem("seller_token") || localStorage.getItem("token");
+      setAiStage("Analyzing");
 
-      const response = await fetch("/api/listings", {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 90_000);
+      let response: Response;
+      try {
+        response = await fetch("/api/listings", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: { Authorization: `Bearer ${token}` },
         body,
-      });
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timeout);
+      }
 
-      const data = await response.json().catch(() => null);
+      const responseText = await response.text();
+      let data: any = null;
+      try {
+        data = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        throw new Error(`AI service returned an unreadable response (HTTP ${response.status}).`);
+      }
 
       if (!response.ok) {
+        console.error("[seller-create-listing] AI analysis request failed", {
+          status: response.status,
+          code: data?.code,
+          error: data?.error || data?.message,
+        });
         throw new Error(
           data?.error ||
             data?.message ||
@@ -307,6 +721,14 @@ export default function CreateListingPage() {
         data?.extractedFields ||
         data?.formTemplate ||
         {};
+      setAiStage("Filling details");
+      setAiProgress(100);
+      const suggestedPrice = listing.suggestedPrice ?? listing.price;
+      const productDetails = Object.fromEntries(
+        Object.entries(listing)
+          .filter(([key, value]) => key in PRODUCT_DETAIL_LABELS && value != null && String(value).trim())
+          .map(([key, value]) => [key, String(value).trim()]),
+      );
 
       setForm((current) => ({
         ...current,
@@ -334,17 +756,22 @@ export default function CreateListingPage() {
               : listing.condition === "Fair" || listing.condition === "Poor" ? "Used - fair"
                 : listing.condition || current.condition
         ),
-        price: String(
-          listing.price || listing.suggestedPrice || current.price
-        ),
+        price: suggestedPrice != null && Number.isFinite(Number(suggestedPrice)) && Number(suggestedPrice) > 0
+          ? String(suggestedPrice)
+          : current.price,
+        productDetails,
       }));
 
       setAiGenerated(true);
     } catch (cause) {
+      setAiProgress(0);
+      setAiStage("Preparing media");
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "AI analysis failed."
+        cause instanceof Error && cause.name === "AbortError"
+          ? "AI analysis took too long. Try fewer or smaller images, or try again shortly."
+          : cause instanceof Error
+            ? cause.message
+            : "AI analysis failed. Please try again."
       );
     } finally {
       setAiBusy(false);
@@ -354,6 +781,11 @@ export default function CreateListingPage() {
   // Submit product listing
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (photos.length < 5 || readyPhotoCount < 5) {
+      setError(`Add and finish reading all 5 required product photos before submitting. ${readyPhotoCount} of 5 are ready.`);
+      return;
+    }
 
     if (
       !form.title.trim() ||
@@ -367,12 +799,46 @@ export default function CreateListingPage() {
       return;
     }
 
+    if (paymentLoading || paymentSaving) {
+      setError("Your payment details are still processing. Try again in a moment.");
+      return;
+    }
+
+    if (!video && !skipVideoPromptRef.current) {
+      setVideoPromptOpen(true);
+      return;
+    }
+    skipVideoPromptRef.current = false;
+
     setBusy(true);
     setError("");
 
+    if (!(await persistPayment())) {
+      setError("Check your payment details before submitting.");
+      setBusy(false);
+      return;
+    }
+
     try {
+      const token =
+        localStorage.getItem("seller_token") ||
+        localStorage.getItem("token") ||
+        "";
+      if (!token) {
+        throw new Error("Your seller session has expired. Sign in again before uploading product media.");
+      }
+
+      const sellerId = String(
+        seller?.id ||
+          seller?._id ||
+          localStorage.getItem("seller_id") ||
+          ""
+      );
+      if (!sellerId) throw new Error("Seller identity is missing. Please sign in again.");
+
       const imageUrls: string[] = [];
       const videoUrls: string[] = [];
+      const media: Array<Record<string, unknown>> = [];
 
       // Upload product photos
       for (const photo of photos) {
@@ -381,6 +847,7 @@ export default function CreateListingPage() {
 
         const response = await fetch("/api/upload", {
           method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
           body,
         });
 
@@ -393,30 +860,24 @@ export default function CreateListingPage() {
         }
 
         imageUrls.push(String(data.url));
+        if (data.media) media.push(data.media);
       }
 
       if (video) {
         const body = new FormData();
         body.append("file", video, video.name);
-        const response = await fetch("/api/upload", { method: "POST", body });
+        const response = await fetch("/api/upload", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body,
+        });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data?.url) {
           throw new Error(data?.error || `Could not upload ${video.name}.`);
         }
         videoUrls.push(String(data.url));
+        if (data.media) media.push(data.media);
       }
-
-      const token =
-        localStorage.getItem("seller_token") ||
-        localStorage.getItem("token") ||
-        "";
-
-      const sellerId = String(
-        seller?.id ||
-          seller?._id ||
-          localStorage.getItem("seller_id") ||
-          ""
-      );
 
       const response = await fetch("/api/listings", {
         method: "POST",
@@ -445,11 +906,16 @@ export default function CreateListingPage() {
             form.subcategory.trim() || form.category,
 
           condition: form.condition,
-          price: Number(form.price),
+          price: buyerPrice,
+          originalPrice,
+          discountPercent,
           stock: Number(form.stock) || 0,
+          ...form.productDetails,
+          productDetails: form.productDetails,
 
           imageUrls,
           videoUrls,
+          media,
 
           status: "pending",
           isActive: false,
@@ -528,6 +994,7 @@ export default function CreateListingPage() {
             type="button"
             onClick={() => router.back()}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5F3F8] text-xl transition hover:bg-[#EBE6F2]"
+            aria-label="Go back"
           >
             ←
           </button>
@@ -555,12 +1022,7 @@ export default function CreateListingPage() {
 
         <section className="pb-6 pt-7">
 
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#EEE7F8] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#5420A8]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#5420A8]" />
-            Seller workspace
-          </div>
-
-          <h2 className="mt-4 text-[29px] font-black leading-[1.15] tracking-tight sm:text-4xl">
+          <h2 className="text-[29px] font-black leading-[1.15] tracking-tight sm:text-4xl">
             What are you
             <br />
             selling today?
@@ -573,7 +1035,7 @@ export default function CreateListingPage() {
 
         </section>
 
-        <form onSubmit={submit} className="space-y-5">
+        <form id="create-listing-form" onSubmit={submit} className="space-y-5">
 
           {/* PRODUCT PHOTOS */}
 
@@ -587,7 +1049,7 @@ export default function CreateListingPage() {
                 </h3>
 
                 <p className="mt-1 text-[11px] text-[#96909F]">
-                  Add photos or a short video of your product.
+                  Add photos and a short video of your product.
                 </p>
               </div>
 
@@ -618,35 +1080,73 @@ export default function CreateListingPage() {
 
             {mediaMode === "photos" ? (
               <>
-                <div
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={handleDrop}
-                  onClick={() => photos.length < 5 && fileInputRef.current?.click()}
-                  className={`mt-5 flex min-h-[190px] cursor-pointer flex-col items-center justify-center rounded-[22px] border-2 border-dashed p-5 text-center transition-all ${
-                    dragging
-                      ? "border-[#5420A8] bg-[#F2ECFA]"
-                      : "border-[#DDD4EB] bg-[#FAF8FD] hover:border-[#5420A8] hover:bg-[#F7F3FC]"
-                  }`}
-                >
-
-                  <div className="flex h-14 w-14 items-center justify-center rounded-[20px] bg-[#EEE7F8] text-2xl text-[#5420A8]">
-                    ↑
-                  </div>
-
-                  <p className="mt-4 text-[14px] font-extrabold">Add product photos</p>
-
-                  <p className="mt-1 text-[11px] text-[#96909F]">Tap to browse or drag and drop images</p>
-
-                  <span className="mt-3 rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-[#777080] shadow-sm">
-                    JPG, PNG or WEBP · Maximum 5 photos
-                  </span>
-
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {Array.from({ length: 5 }, (_, index) => {
+                    const hasPhoto = Boolean(photos[index]);
+                    const progress = photoProgress[index] || 0;
+                    return (
+                      <div
+                        key={index}
+                        data-slot-index={index}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={hasPhoto ? `Replace photo ${index + 1}` : `Add photo ${index + 1}`}
+                        onClick={() => {
+                          setReplacementPhotoIndex(index);
+                          fileInputRef.current?.click();
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            setReplacementPhotoIndex(index);
+                            fileInputRef.current?.click();
+                          }
+                        }}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setDragging(true);
+                        }}
+                        onDragLeave={() => setDragging(false)}
+                        onDrop={handleDrop}
+                        className={`relative aspect-square cursor-pointer overflow-hidden rounded-2xl border-2 border-dashed transition ${
+                          dragging ? "border-[#5420A8] bg-[#F2ECFA]" : "border-[#DDD4EB] bg-[#FAF8FD] hover:border-[#5420A8] hover:bg-[#F7F3FC]"
+                        }`}
+                      >
+                        {previews[index] ? (
+                          <img src={previews[index]} alt={`Product photo ${index + 1}`} className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
+                            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#EEE7F8] text-sm font-black text-[#5420A8]">{index + 1}</span>
+                            <span className="text-[11px] font-bold text-[#777080]">{hasPhoto ? "Reading photo…" : `Photo ${index + 1}`}</span>
+                            <span className="text-[10px] text-[#96909F]">Tap or drop · max 10 MB</span>
+                          </span>
+                        )}
+                        <span className="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-white/95 text-[10px] font-black text-[#5420A8] shadow-sm">{index + 1}</span>
+                        {index === 0 && hasPhoto && (
+                          <span className="absolute bottom-2 left-2 rounded-md bg-black/65 px-2 py-1 text-[9px] font-bold text-white">COVER</span>
+                        )}
+                        {hasPhoto && progress < 100 && (
+                          <span className="absolute inset-x-2 bottom-2 rounded-full bg-black/55 p-1" aria-label={`Reading photo ${index + 1}: ${progress}%`}>
+                            <span className="block h-1.5 overflow-hidden rounded-full bg-white/40">
+                              <span className="block h-full rounded-full bg-white transition-[width] duration-200" style={{ width: `${progress}%` }} />
+                            </span>
+                          </span>
+                        )}
+                        {hasPhoto && progress >= 100 && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              removePhoto(index);
+                            }}
+                            className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/65 text-sm text-white"
+                            aria-label={`Remove photo ${index + 1}`}
+                          >×</button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -655,55 +1155,21 @@ export default function CreateListingPage() {
                   className="hidden"
                   onChange={(event) => {
                     if (event.target.files) {
-                      addPhotos(event.target.files);
+                      addPhotos(event.target.files, replacementPhotoIndex ?? photos.length);
                       event.target.value = "";
                     }
+                    setReplacementPhotoIndex(null);
                   }}
                 />
-
-                {/* IMAGE PREVIEWS */}
-
-                {previews.length > 0 && (
-
-                  <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
-
-                {previews.map((url, index) => (
-
-                  <div
-                    key={url}
-                    className="group relative aspect-square overflow-hidden rounded-2xl bg-[#F4F1F8]"
-                  >
-
-                    <img
-                      src={url}
-                      alt={`Product ${index + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-
-                    {index === 0 && (
-                      <span className="absolute bottom-2 left-2 rounded-md bg-black/65 px-2 py-1 text-[9px] font-bold text-white">
-                        COVER
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        removePhoto(index);
-                      }}
-                      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-sm text-white"
-                    >
-                      ×
-                    </button>
-
+                <div className="mt-4 rounded-2xl bg-[#F5F1FA] p-3" aria-live="polite">
+                  <div className="mb-2 flex items-center justify-between gap-3 text-[11px] font-bold text-[#5420A8]">
+                    <span>{readyPhotoCount} of 5 photos ready</span>
+                    <span>{overallPhotoProgress}%</span>
                   </div>
-
-                ))}
-
+                  <div className="h-2 overflow-hidden rounded-full bg-[#E4D9F1]">
+                    <div className="h-full rounded-full bg-[#5420A8] transition-[width] duration-500 ease-out" style={{ width: `${overallPhotoProgress}%` }} />
                   </div>
-
-                )}
+                </div>
               </>
             ) : (
               <>
@@ -744,66 +1210,72 @@ export default function CreateListingPage() {
               </>
             )}
 
-            {/* SHURI AI */}
+            {/* AUTO-FILL WITH SHURI AI */}
 
-            <div className="mt-5 overflow-hidden rounded-[22px] bg-gradient-to-br from-[#35116F] to-[#6833B2] p-4 text-white sm:p-5">
-
-              <div className="flex items-center justify-between">
-
-                <div className="flex items-center gap-3">
-
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 text-xl">
-                    ✨
-                  </div>
-
-                  <div>
-                    <p className="text-[14px] font-extrabold">
-                      Meet Shuri AI
-                    </p>
-
-                    <p className="mt-1 text-[10px] text-white/70">
-                      Your intelligent listing assistant
-                    </p>
-                  </div>
-
-                </div>
-
-                <span className="rounded-full bg-white/15 px-2.5 py-1 text-[9px] font-bold">
-                  AI POWERED
-                </span>
-
-              </div>
-
-              <p className="mt-4 text-[11px] leading-5 text-white/75">
-                Upload {mediaMode === "video" ? "a product video" : "product photos"} and Shuri will help
-                generate your product name, description,
-                category and suggested details.
-              </p>
-
+            <div className="mt-5">
               <button
                 type="button"
                 onClick={analyze}
                 disabled={aiBusy || (mediaMode === "photos" ? photos.length === 0 : !video)}
-                className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white text-[12px] font-extrabold text-[#5420A8] transition hover:bg-[#F3ECFC] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#5420A8] text-[13px] font-extrabold text-white transition hover:bg-[#431787] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {aiBusy ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#5420A8] border-t-transparent" />
-                    Shuri is analyzing...
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Filling in your details...
                   </>
-                ) : aiGenerated ? (
-                  <>✓ Regenerate with Shuri AI</>
                 ) : (
-                  <>✦ Generate listing with AI →</>
+                  <>
+                    <AiSparkles className="h-5 w-5" />
+                    {aiGenerated ? "Auto-fill again" : "Auto-fill product details"}
+                  </>
                 )}
               </button>
 
-              {aiGenerated && (
-                <p className="mt-3 text-center text-[10px] font-medium text-white/75">
-                  AI suggestions added. Review before publishing.
-                </p>
+              <p role="status" className="mt-2 text-center text-[11px] leading-5 text-[#746783]">
+                {aiGenerated
+                  ? "Details filled in. Check them and the price before submitting."
+                  : (mediaMode === "photos" ? photos.length > 0 : video)
+                    ? "List faster: one tap and Shuri AI fills in your product details."
+                    : `List faster: add a ${mediaMode === "photos" ? "photo" : "video"}, then tap to auto-fill your details.`}
+              </p>
+
+              {(aiBusy || (aiProgress > 0 && !error)) && (
+                <div className="mt-4 rounded-2xl border border-[#EAE2F4] bg-white p-3" aria-live="polite">
+                  <div className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#5420A8]">
+                    <span>{aiStage}</span>
+                    <span>{aiProgress}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[#EAE2F4]">
+                    <div className="h-full rounded-full bg-[#5420A8] transition-[width] duration-300 ease-out" style={{ width: `${aiProgress}%` }} />
+                  </div>
+                  <ol className="mt-3 grid grid-cols-3 gap-1 text-center text-[9px] font-bold sm:text-[10px]">
+                    {["Preparing media", "Analyzing", "Filling details"].map((stage, index) => {
+                      const currentIndex = ["Preparing media", "Analyzing", "Filling details"].indexOf(aiStage);
+                      const complete = aiProgress === 100 || index < currentIndex;
+                      const active = index === currentIndex;
+                      return <li key={stage} className={complete || active ? "text-[#5420A8]" : "text-[#A7A2B0]"}>{complete ? "✓ " : active ? "• " : "○ "}{stage}</li>;
+                    })}
+                  </ol>
+                </div>
               )}
 
+              <p className="mt-3 rounded-xl bg-[#F5F1FA] px-3 py-2 text-center text-[11px] leading-5 text-[#5420A8]">
+                {video ? (
+                  "Video added. It helps buyers find you in Discovery."
+                ) : (
+                  <>
+                    Get discovered more in Discovery.{" "}
+                    {mediaMode === "photos" ? (
+                      <button type="button" onClick={() => setMediaMode("video")} className="font-extrabold underline">
+                        Add a video too
+                      </button>
+                    ) : (
+                      <strong>Upload a product video.</strong>
+                    )}
+                  </>
+                )}
+              </p>
             </div>
 
           </section>
@@ -908,6 +1380,27 @@ export default function CreateListingPage() {
 
               </div>
 
+              {Object.keys(form.productDetails).length > 0 && (
+                <fieldset className="rounded-2xl border border-[#EEE8F5] bg-[#FAF8FD] p-4">
+                  <legend className="px-2 text-[12px] font-extrabold text-[#5420A8]">Product specifications</legend>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {Object.entries(form.productDetails).map(([key, value]) => (
+                      <label key={key} className={labelStyle}>
+                        {PRODUCT_DETAIL_LABELS[key] || key}
+                        <input
+                          value={value}
+                          onChange={(event) => updateField("productDetails", {
+                            ...form.productDetails,
+                            [key]: event.target.value,
+                          })}
+                          className={inputStyle}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
               {/* CONDITION */}
 
               <label className={labelStyle}>
@@ -933,6 +1426,16 @@ export default function CreateListingPage() {
 
           </section>
 
+          <PaymentDetailsSection
+            value={payment}
+            errors={paymentErrors}
+            loading={paymentLoading}
+            saving={paymentSaving}
+            message={paymentMessage}
+            onChange={changePayment}
+            onSave={persistPayment}
+          />
+
           {/* PRICING */}
 
           <section className="rounded-[26px] border border-[#F0EDF4] bg-white p-5 shadow-[0_4px_20px_rgba(36,19,63,0.025)] sm:p-6">
@@ -952,7 +1455,7 @@ export default function CreateListingPage() {
               {/* PRICE */}
 
               <label className={labelStyle}>
-                Selling price
+                Original price
 
                 <div className="mt-2 flex h-[58px] items-center overflow-hidden rounded-2xl border border-[#EAE8F0] bg-[#FAFAFC] transition focus-within:border-[#5420A8] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#5420A8]/[0.07]">
 
@@ -978,6 +1481,25 @@ export default function CreateListingPage() {
 
               </label>
 
+              <label className={labelStyle}>
+                Discount (optional)
+                <div className="mt-2 flex h-[54px] items-center overflow-hidden rounded-2xl border border-[#EAE8F0] bg-[#FAFAFC] focus-within:border-[#5420A8] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#5420A8]/[0.07]">
+                  <input
+                    type="number"
+                    min="0"
+                    max="99"
+                    step="1"
+                    inputMode="numeric"
+                    value={form.discountPercent}
+                    onChange={(event) => updateField("discountPercent", event.target.value === "" ? "" : String(Math.min(99, Math.max(0, Number(event.target.value)))))}
+                    placeholder="0"
+                    className="h-full w-full bg-transparent px-4 text-[17px] font-extrabold outline-none placeholder:text-[#C1BCC9]"
+                  />
+                  <span className="flex h-full items-center border-l border-[#EAE8F0] px-4 text-[13px] font-extrabold text-[#5420A8]">%</span>
+                </div>
+                <span className="mt-1.5 block text-[10px] font-medium text-[#96909F]">Enter 0–99%. The buyer price updates automatically.</span>
+              </label>
+
               {/* STOCK */}
 
               <label className={labelStyle}>
@@ -999,6 +1521,36 @@ export default function CreateListingPage() {
 
               </label>
 
+            </div>
+
+            <div className="mt-5 rounded-2xl bg-[#F5F1FA] p-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="m-0 text-[11px] font-bold text-[#746783]">Price buyers pay</p>
+                  <p className="m-0 mt-1 text-[21px] font-black text-[#5420A8]">GH₵{buyerPrice.toFixed(2)}</p>
+                  {discountPercent > 0 && originalPrice > 0 && <p className="m-0 text-[11px] text-[#96909F] line-through">GH₵{originalPrice.toFixed(2)} before discount</p>}
+                </div>
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-[12px] font-bold text-[#30243F]">
+                  <input type="checkbox" checked={showUsd} onChange={(event) => setShowUsd(event.target.checked)} className="h-4 w-4 accent-[#5420A8]" />
+                  Also show US dollars
+                </label>
+              </div>
+              {showUsd && (
+                <div className="mt-3 border-t border-[#E7DFF1] pt-3 text-[11px] leading-5 text-[#746783]" aria-live="polite">
+                  {usdLoading ? (
+                    <p className="m-0">Loading GHS/USD exchange rate…</p>
+                  ) : usdError ? (
+                    <p className="m-0 text-red-700">{usdError}</p>
+                  ) : usdRate ? (
+                    <>
+                      <p className="m-0 font-bold text-[#5420A8]">Price buyers pay: ${(buyerPrice * usdRate).toFixed(2)} USD</p>
+                      {discountPercent > 0 && originalPrice > 0 && <p className="m-0">Original price: ${(originalPrice * usdRate).toFixed(2)} USD</p>}
+                      <p className="m-0">Rate: 1 GHS = {usdRate.toFixed(6)} USD</p>
+                    </>
+                  ) : null}
+                  <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" className="mt-1 inline-block font-semibold text-[#5420A8] underline">Rates by Exchange Rate API</a>
+                </div>
+              )}
             </div>
 
             {/* PRICE INFORMATION */}
@@ -1063,6 +1615,39 @@ export default function CreateListingPage() {
         </form>
 
       </div>
+
+      {videoPromptOpen && !video && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-[#1E1033]/65 p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="video-prompt-title" className="w-full max-w-sm overflow-hidden rounded-[26px] bg-white shadow-2xl">
+            {previews[0] && <img src={previews[0]} alt="Cover photo for your listing" className="h-48 w-full object-cover" />}
+            <div className="p-5">
+              <p className="m-0 text-[11px] font-extrabold uppercase tracking-wide text-[#5420A8]">More discovery</p>
+              <h2 id="video-prompt-title" className="mb-0 mt-1 text-[19px] font-black text-[#24133F]">Add a video to help more buyers discover this product</h2>
+              <p className="mb-0 mt-2 text-[12px] leading-5 text-[#746783]">A short product video can help your listing stand out. You can still submit with your five photos only.</p>
+              <div className="mt-5 grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoPromptOpen(false);
+                    setMediaMode("video");
+                    window.setTimeout(() => videoInputRef.current?.click(), 0);
+                  }}
+                  className="min-h-12 rounded-xl border-0 bg-[#5420A8] px-4 text-[13px] font-extrabold text-white hover:bg-[#431787]"
+                >Add video</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoPromptOpen(false);
+                    skipVideoPromptRef.current = true;
+                    (document.getElementById("create-listing-form") as HTMLFormElement | null)?.requestSubmit();
+                  }}
+                  className="min-h-12 rounded-xl border border-[#EAE8F0] bg-white px-4 text-[13px] font-bold text-[#5420A8]"
+                >Submit without video</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* STICKY MOBILE BOTTOM ACTION */}
 

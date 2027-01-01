@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getApiBaseUrl } from '../../lib/auth-config'
-import { usePwaInstall } from './PwaInstallProvider'
 
 type CategoryKey = 'orders' | 'messages' | 'enquiries' | 'productApproval' | 'productRejection' | 'productSold' | 'account' | 'announcements'
 type Preferences = Record<CategoryKey, boolean>
@@ -28,13 +27,13 @@ function decodeVapidKey(value: string) {
   return Uint8Array.from(decoded, (character) => character.charCodeAt(0))
 }
 
-export default function SellerPwaSettings() {
-  const { installAvailable, installed, isIos, setGuideOpen, install: triggerInstall } = usePwaInstall()
+export default function SellerPwaSettings({ promptOnly = false }: { promptOnly?: boolean }) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default')
   const [subscribed, setSubscribed] = useState(false)
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
+  const [promptDismissed, setPromptDismissed] = useState(false)
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     const response = await fetch(`${API}/api/sellers/auth/notifications${path}`, {
@@ -52,15 +51,21 @@ export default function SellerPwaSettings() {
 
   useEffect(() => {
     setPermission('Notification' in window ? Notification.permission : 'unsupported')
+    setPromptDismissed(localStorage.getItem('koombo-seller-notification-prompt-dismissed') === 'true')
 
     let active = true
     void Promise.all([
       request('/preferences'),
-      'serviceWorker' in navigator ? navigator.serviceWorker.ready.then((registration) => registration.pushManager.getSubscription()) : Promise.resolve(null),
+      'serviceWorker' in navigator && 'PushManager' in window ? navigator.serviceWorker.ready.then((registration) => registration.pushManager.getSubscription()) : Promise.resolve(null),
     ]).then(([preferenceResult, subscription]) => {
       if (!active) return
       setPreferences({ ...DEFAULT_PREFERENCES, ...(preferenceResult.preferences || {}) })
       setSubscribed(Boolean(subscription))
+      if (subscription && 'Notification' in window && Notification.permission === 'granted') {
+        void request('/subscriptions', { method: 'POST', body: JSON.stringify(subscription.toJSON()) }).catch(() => {
+          if (active) setStatus('This device could not reconnect to your notification settings yet.')
+        })
+      }
     }).catch((error) => {
       if (active) setStatus(error instanceof Error ? error.message : 'Notification settings are temporarily unavailable.')
     })
@@ -70,26 +75,13 @@ export default function SellerPwaSettings() {
     }
   }, [request])
 
-  async function installApp() {
-    if (isIos || !installAvailable) {
-      setGuideOpen(true)
-      return
-    }
-    const outcome = await triggerInstall()
-    if (outcome === 'accepted') setStatus('Your browser accepted the Koombo Seller installation request.')
-  }
-
   async function enablePush() {
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       setPermission('unsupported')
-      setStatus('Push notifications are not supported by this browser. You can still install Koombo Seller.')
+      setStatus('Push notifications are not supported by this browser.')
       return
     }
     const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
-    if (!publicKey) {
-      setStatus('Push is not configured for this deployment yet. Contact Koombo support.')
-      return
-    }
     setBusy(true)
     setStatus('')
     try {
@@ -102,14 +94,12 @@ export default function SellerPwaSettings() {
         return
       }
       const registration = await navigator.serviceWorker.ready
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: decodeVapidKey(publicKey),
-      })
-      await request('/subscriptions', {
-        method: 'POST',
-        body: JSON.stringify(subscription.toJSON()),
-      })
+      if (!publicKey) throw new Error('Web Push is not configured for this deployment. Ask your administrator to set the VAPID public key.')
+      const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidKey(publicKey),
+        })
+      await request('/subscriptions', { method: 'POST', body: JSON.stringify(subscription.toJSON()) })
       setSubscribed(true)
       setStatus('Push notifications are enabled on this device.')
     } catch (error) {
@@ -151,27 +141,32 @@ export default function SellerPwaSettings() {
     }
   }
 
+  if (promptOnly) {
+    if (permission !== 'default' || promptDismissed) return null
+    return (
+      <section className="mx-4 mt-3 rounded-2xl border border-[#D8CCF2] bg-[#F6F1FF] p-4" aria-label="Enable seller notifications">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-xl" aria-hidden="true">🔔</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="m-0 text-[15px] font-bold text-[#2B1747]">Stay on top of your shop</h2>
+            <p className="mb-0 mt-1 text-[13px] leading-5 text-[#6B6480]">Get important customer and shop updates here, including when Koombo is closed. You choose whether to turn them on.</p>
+            {status && <p role="status" className="mb-0 mt-2 text-[12px] leading-5 text-[#5420A8]">{status}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => void enablePush()} className="min-h-10 rounded-xl border-0 bg-[#5420A8] px-4 text-[13px] font-bold text-white disabled:opacity-60">{busy ? 'Please wait…' : 'Enable notifications'}</button>
+              <button type="button" onClick={() => { localStorage.setItem('koombo-seller-notification-prompt-dismissed', 'true'); setPromptDismissed(true) }} className="min-h-10 rounded-xl border border-[#D8D0E6] bg-white px-4 text-[13px] font-bold text-[#5420A8]">Not now</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="space-y-4 rounded-3xl bg-white p-4 shadow-[0_6px_24px_rgba(0,0,0,.09)]" aria-labelledby="pwa-settings-title">
       <div>
         <h2 id="pwa-settings-title" className="m-0 text-[17px] font-bold">App & notifications</h2>
-        <p className="mb-0 mt-1 text-[13px] leading-5 text-[#6B6480]">Install Koombo Seller and choose which updates can reach this account.</p>
+        <p className="mb-0 mt-1 text-[13px] leading-5 text-[#6B6480]">Choose which updates can reach this account.</p>
       </div>
-
-      {!installed && (
-        <div className="rounded-2xl bg-[#F7F4FB] p-3">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.png" alt="" className="h-12 w-12 rounded-xl" />
-            <div className="min-w-0 flex-1"><strong className="block text-[14px]">Koombo Seller app</strong><span className="text-[12px] text-[#6B6480]">Launch from your home screen or desktop.</span></div>
-          </div>
-          {isIos && <p className="mb-0 mt-3 text-[13px] leading-5 text-[#514565]">In Safari, tap <strong>Share</strong>, choose <strong>Add to Home Screen</strong>, then launch Koombo from its new icon.</p>}
-          <button type="button" onClick={() => void installApp()} className="mt-3 min-h-11 w-full rounded-xl border-0 bg-[#5420A8] px-4 text-[14px] font-bold text-white">
-            {isIos ? 'How to install on iPhone' : installAvailable ? 'Install Koombo Seller' : 'Installation instructions'}
-          </button>
-        </div>
-      )}
-      {installed && <p className="m-0 rounded-xl bg-[#E8F7F0] px-3 py-2 text-[13px] font-semibold text-[#176B45]">Koombo Seller is installed on this device.</p>}
 
       <div className="rounded-2xl border border-[#EEEBF6] p-3">
         <div className="flex items-center justify-between gap-3">

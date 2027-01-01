@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans } from 'next/font/google'
-import PwaInstallProvider from './components/PwaInstallProvider'
 import ServiceWorkerRegistration from './components/ServiceWorkerRegistration'
+import FirebaseAnalytics from './components/FirebaseAnalytics'
+import { CookieConsentProvider } from './components/cookies/CookieConsentProvider'
 import './globals.css'
 
 const jakartaSans = Plus_Jakarta_Sans({
@@ -25,23 +26,30 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
-  appleWebApp: { capable: true, title: 'Koombo', statusBarStyle: 'default' },
+  appleWebApp: {
+    capable: true,
+    title: 'Koombo',
+    statusBarStyle: 'default',
+    startupImage: [{ url: '/apple-touch-icon.png' }],
+  },
 }
 
 export const viewport: Viewport = {
   themeColor: '#5420A8',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={jakartaSans.variable}>
       <body className="antialiased">
-        <PwaInstallProvider>
+        <CookieConsentProvider>
+          <FirebaseAnalytics />
           <ServiceWorkerRegistration />
           {children}
-        </PwaInstallProvider>
+        </CookieConsentProvider>
       </body>
     </html>
   )

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Koombo Seller',
     short_name: 'Koombo',
     description: 'Manage your Koombo shop, products, and customer conversations.',
-    start_url: '/',
+    start_url: '/seller/launch',
     scope: '/',
     display: 'standalone',
     display_override: ['standalone', 'minimal-ui'],

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiBaseUrl } from '../../../../../lib/auth-config';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,8 +14,8 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({ credential }),
+      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ ...body, credential }),
     });
     const data = await response.json().catch(() => null);
     return NextResponse.json(data || { error: 'Seller service returned an invalid response.' }, { status: response.status });

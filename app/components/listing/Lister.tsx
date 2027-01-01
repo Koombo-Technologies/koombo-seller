@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, ReactNode, KeyboardEvent } from "
 import GoogleButton, { decodeGoogleCredential } from "../GoogleButton";
 import { getSellerAppUrl } from "../../../lib/seller-app-url";
 import { GOOGLE_CLIENT_ID } from "../../../lib/auth-config";
-import { connectSellerTelegram, createConnectNonce, fetchTelegramConfig, openTelegramDeepLink, pollTelegramConnect } from "../../../lib/telegram-connect";
 
 /* ============ CONFIG (royal purple: #5B21B6 / hover #4C1D95 / dark #24133F) ============ */
 const API_BASE_URL = (
@@ -14,8 +13,8 @@ const API_BASE_URL = (
   (process.env.NODE_ENV === "development" ? "http://localhost:5000" : "https://koombo-back.onrender.com")
 ).replace(/\/+$/, "").replace(/\/api$/i, "");
 
-/* The wizard is 7 steps; Telegram is linked only after the seller account exists. */
-const TOTAL_STEPS = 7;
+/* Five concise signup steps; Telegram can be connected later from the dashboard. */
+const TOTAL_STEPS = 5;
 const SELLER_SIGNUP_DRAFT_KEY = "koombo_seller_signup_draft_v2";
 
 interface SellerFormData { fullName: string; businessName: string; phone: string; email: string; password: string; location: string; categories: string[]; sellerType: string }
@@ -42,7 +41,6 @@ const STEP_META = [
   { title: "Where is your shop?", sub: "Pick the town or city where you sell." },
   { title: "What do you sell?", sub: "Choose every category that fits your shop." },
   { title: "Create your account", sub: "Sign up with Google, or use your email and a password." },
-  { title: "Get buyer messages on Telegram", sub: "Link Telegram now, or do it later from your seller dashboard." },
 ];
 
 /* One native-feeling font everywhere: SF Pro on iPhone, Roboto on Android, Segoe UI on Windows. No download needed. */
@@ -60,9 +58,6 @@ const ChevronLeftIcon = ({ size = 22 }: { size?: number }) => <Svg size={size} s
 const CheckIcon = ({ size = 14 }: { size?: number }) => <Svg size={size} sw={3}><path d="M20 6 9 17l-5-5" /></Svg>;
 const UserIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8" /></Svg>;
 const StoreIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M3 9l1-5h16l1 5M5 9v11h14V9M9 20v-5h6v5" /></Svg>;
-const TelegramIcon = ({ size = 18 }: { size?: number }) => <Svg size={size} fill><path d="M21.7 3.2 18.4 20c-.2 1.2-.9 1.5-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.8 13.6.9 12c-1.1-.3-1.1-1.1.2-1.6L20.3 3c.9-.3 1.7.2 1.4.2Z" /></Svg>;
-const BellIcon = ({ size = 18 }: { size?: number }) => <Svg size={size}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" /></Svg>;
-const ChatIcon = ({ size = 18 }: { size?: number }) => <Svg size={size}><path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 9.5 9.5 0 0 1-4-.9L3 21l1.9-4.7A8.2 8.2 0 0 1 3 11.5 8.5 8.5 0 1 1 21 11.5Z" /></Svg>;
 const PhoneIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.8a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></Svg>;
 const MailIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Svg>;
 const PinIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></Svg>;
@@ -126,12 +121,8 @@ export default function TelegramListPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [googleCredential, setGoogleCredential] = useState("");
-  const [telegramConnectionToken, setTelegramConnectionToken] = useState<string | null>(null);
-  const [telegramConnected, setTelegramConnected] = useState(false);
-  const [telegramNotice, setTelegramNotice] = useState("");
   // sellerType is no longer asked in the wizard; keep a default so the backend payload stays valid.
   const [formData, setFormData] = useState<SellerFormData>({ fullName: "", businessName: "", phone: "", email: "", password: "", location: "", categories: [], sellerType: "individual" });
-  const [telegramBotUsername, setTelegramBotUsername] = useState(() => (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "").replace(/^@/, "").trim());
   const [draftRestored, setDraftRestored] = useState(false);
   const firstRender = useRef(true);
 
@@ -175,16 +166,6 @@ export default function TelegramListPage() {
       // Signup remains usable when browser storage is unavailable.
     }
   }, [draftRestored, formData, subStep]);
-
-  // The bot handle comes from the backend so the deep link always targets the
-  // bot that owns the webhook/poller.
-  useEffect(() => {
-    let cancelled = false;
-    void fetchTelegramConfig().then((config) => {
-      if (!cancelled && config.botUsername) setTelegramBotUsername(config.botUsername);
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   // Bring the next step into view on phones, where steps can be taller than the screen.
   useEffect(() => {
@@ -236,22 +217,31 @@ export default function TelegramListPage() {
     try {
       const registrationDetails = { fullName: formData.fullName.trim(), businessName: formData.businessName.trim(), phone: formData.phone.trim(), email, password: activeMethod === "email" ? formData.password : undefined, location: formData.location.trim(), categories: formData.categories, sellerType: formData.sellerType, status: "pending", telegramConnected: false, sendWelcomeEmail: true, referredByCode: typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ref') || new URLSearchParams(window.location.search).get('referredByCode') || window.localStorage.getItem('koombo_referral_code') || undefined) : undefined, referralVisitorId: typeof window !== 'undefined' ? window.localStorage.getItem('koombo_referral_visitor') || undefined : undefined };
       const registrationUrl = activeMethod === "google"
-        ? `${API_BASE_URL}/api/sellers/auth/google`
+        ? "/api/sellers/auth/google"
         : `${API_BASE_URL}/api/sellers/register`;
       const response = activeMethod === "google"
         ? await fetch(registrationUrl, {
             method: "POST", headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(65000),
             body: JSON.stringify({ credential: googleCredential, ...registrationDetails }),
           })
         : await fetch(registrationUrl, {
         method: "POST", headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(30000),
         body: JSON.stringify(registrationDetails),
       });
       let data: any = null;
       try { data = await response.json(); } catch { data = null; }
 
+      if (response.status === 409) {
+        const loginUrl = new URL('/seller/signin', window.location.origin);
+        loginUrl.searchParams.set('email', email);
+        loginUrl.searchParams.set('reason', 'account-exists');
+        window.location.replace(getSellerAppUrl(`${loginUrl.pathname}${loginUrl.search}`));
+        return null;
+      }
+
       const id = data?.sellerId || data?.seller?.id || data?.seller?._id || data?._id || data?.id || null;
-      if (response.status === 409) throw new Error("A seller account already exists for this email. Use the seller dashboard address saved when the account was created.");
 
       if (!response.ok) {
         if (response.status === 404 && activeMethod === "google") {
@@ -273,92 +263,18 @@ export default function TelegramListPage() {
       window.localStorage.removeItem("connectorId");
       window.localStorage.removeItem("connector_id");
       window.localStorage.removeItem(SELLER_SIGNUP_DRAFT_KEY);
-      setTelegramConnectionToken(data?.telegramConnectionToken || null);
       return { id: sellerAccountId, token: sessionToken };
     } catch (err) {
       console.error("Seller registration error:", err);
-      setError(err instanceof Error ? err.message : "Unable to create seller account.");
+      setError(err instanceof Error && err.name === "TimeoutError"
+        ? "The seller service took too long to respond. Please retry in a moment."
+        : err instanceof TypeError
+          ? "Could not reach the seller service. Check your connection and try again."
+          : err instanceof Error
+            ? err.message
+            : "Unable to create seller account.");
       return null;
     } finally { setIsSubmitting(false); }
-  };
-
-  const connectTelegramForSeller = async () => {
-    const sellerId = typeof window !== "undefined" ? window.localStorage.getItem("seller_id") : null;
-    const sellerToken = typeof window !== "undefined" ? window.localStorage.getItem("seller_token") : null;
-
-    if (!sellerId || !sellerToken) {
-      setTelegramNotice("Finish creating your seller account, then connect Telegram from the dashboard so buyer messages can be linked to the right store.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setError("");
-    setTelegramNotice("Connecting Telegram…");
-
-    try {
-      const nonce = createConnectNonce();
-      const link = await connectSellerTelegram({
-        sellerId,
-        email: formData.email.trim().toLowerCase() || undefined,
-        token: sellerToken || undefined,
-        nonce,
-      });
-
-      setTelegramConnectionToken(link.telegramLink || null);
-      setTelegramConnected(Boolean(link.alreadyConnected));
-      setTelegramNotice(link.alreadyConnected
-        ? "Telegram is already connected to this seller."
-        : "Telegram opened. Press Start in the bot to finish connecting your seller account.");
-      if (!link.alreadyConnected) openTelegramDeepLink(link.telegramLink);
-
-      const initialStatus = await pollTelegramConnect({ nonce });
-      if (initialStatus?.connected || initialStatus?.status === "connected") {
-        setTelegramConnected(true);
-        setTelegramNotice("✅ Telegram connected. You can now receive buyer notifications and replies in this chat.");
-        return;
-      }
-
-      if (initialStatus?.status === "conflict") {
-        setError("That Telegram account is already connected to another seller. Sign in to that seller first if you need to switch it.");
-        return;
-      }
-      if (initialStatus?.status === "expired") {
-        setError("That Telegram link expired. Please try the Connect Telegram button again.");
-        return;
-      }
-
-      setTelegramNotice("Telegram opened. Press Start in the bot to finish connecting your seller account.");
-      let attempts = 0;
-      const statusTimer = window.setInterval(async () => {
-        attempts += 1;
-        const status = await pollTelegramConnect({ nonce });
-        if (status?.connected || status?.status === "connected") {
-          window.clearInterval(statusTimer);
-          setTelegramConnected(true);
-          setTelegramNotice("Telegram connected. Buyer messages can now reach your chat.");
-        } else if (status?.status === "conflict" || status?.status === "expired" || attempts >= 40) {
-          window.clearInterval(statusTimer);
-          if (status?.status === "conflict") {
-            setError("That Telegram account is already connected to another seller. Sign in to that seller first if you need to switch it.");
-          } else if (status?.status === "expired") {
-            setError("That Telegram link expired. Please try the Connect Telegram button again.");
-          }
-        }
-      }, 3000);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unable to connect Telegram. Please try again.";
-      setError(message);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const openTelegramBot = () => {
-    if (telegramConnectionToken) {
-      openTelegramDeepLink(telegramConnectionToken);
-      return;
-    }
-    void connectTelegramForSeller();
   };
 
   const goBack = () => {
@@ -373,11 +289,10 @@ export default function TelegramListPage() {
       case 2: return formData.phone.trim().length >= 7 && isValidEmail(formData.email);
       case 3: return formData.location.trim().length > 0;
       case 4: return formData.categories.length > 0;
-      case 6:
+      case 5:
         return credentialMethod === "google"
           ? googleCredential.length > 0
           : formData.fullName.trim().length >= 2 && isValidEmail(formData.email) && formData.password.length >= 8 && formData.password === confirmPassword;
-      case 7: return true;
       default: return false;
     }
   };
@@ -397,30 +312,11 @@ export default function TelegramListPage() {
       setError(subStep === 4 ? "Pick at least one category." : subStep === 3 ? "Choose where your shop is." : "Please fill in the required fields.");
       return;
     }
-    if (subStep === 6) {
-      const existingSellerId = window.localStorage.getItem("seller_id") || window.localStorage.getItem("sellerId");
-      const existingSellerToken = window.localStorage.getItem("seller_token") || window.localStorage.getItem("token");
-      if (existingSellerId && existingSellerToken) {
-        setSubStep(7);
-        setError("");
-        return;
-      }
+    if (subStep === 5) {
       const createdSeller = await createSellerAccount();
       if (createdSeller) {
-        setSubStep(7);
-        setError("");
+        window.location.replace(dashboardHref(createdSeller.id));
       }
-      return;
-    }
-    if (subStep === 7) {
-      const sellerId = window.localStorage.getItem("seller_id") || window.localStorage.getItem("sellerId");
-      if (!sellerId) {
-        setError("Your account session is missing. Please sign in to continue.");
-        return;
-      }
-      // Replace the setup route in browser history so the seller lands on the
-      // dashboard immediately and cannot bounce back into the onboarding wizard.
-      window.location.replace(dashboardHref(sellerId));
       return;
     }
     setSubStep((p) => p + 1);
@@ -606,34 +502,13 @@ export default function TelegramListPage() {
               )}
 
               {subStep === 5 && (
-                <div className="rounded-3xl bg-[#F5F2FA] p-5">
-                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#0088cc] text-white"><TelegramIcon size={26} /></span>
-                  <ul className="mt-5 space-y-3.5">
-                    {[
-                      { icon: <BellIcon />, text: "Instant alerts for new buyer messages" },
-                      { icon: <ChatIcon />, text: "Buyer messages land in your chat" },
-                      { icon: <CheckIcon size={18} />, text: "Reply on Telegram or from your seller inbox" },
-                    ].map((row) => (
-                      <li key={row.text} className="flex items-center gap-3 text-sm font-medium">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-[#5B21B6]">{row.icon}</span>
-                        {row.text}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-5 text-[13px] leading-5 text-slate-500">
-                    Buyer messages will also appear in your seller dashboard. You can link Telegram after creating your account.
-                  </p>
-                </div>
-              )}
-
-              {subStep === 6 && (
                 <>
                   <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F5F2FA] p-1" role="group" aria-label="Sign-in method">
                     {(["google", "email"] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
-                        onClick={() => { setCredentialMethod(m); setError(""); }}
+                        onClick={() => { setCredentialMethod(m); setGoogleCredential(""); setError(""); }}
                         aria-pressed={credentialMethod === m}
                         className={`h-12 [@media(max-height:700px)]:h-11 rounded-xl text-[13px] font-semibold transition-colors ${
                           credentialMethod === m ? "bg-white text-[#4C1D95] shadow-sm" : "text-slate-600"
@@ -645,8 +520,23 @@ export default function TelegramListPage() {
                   </div>
 
                   {credentialMethod === "google" ? (
-                    <div className="flex justify-center py-2">
-                      <GoogleButton onCredential={(credential) => setGoogleCredential(credential)} />
+                    <div className="space-y-3 py-2">
+                      <div className="flex justify-center">
+                        <GoogleButton onCredential={(credential) => {
+                          const profile = decodeGoogleCredential(credential);
+                          setGoogleCredential(credential);
+                          if (profile?.emailVerified && profile.email) {
+                            setFormData((current) => ({ ...current, email: profile.email.trim().toLowerCase() }));
+                            setError("");
+                          }
+                        }} />
+                      </div>
+                      {googleCredential && decodeGoogleCredential(googleCredential)?.emailVerified && (
+                        <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-emerald-700">
+                          <span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-500 text-white"><CheckIcon size={11} /></span>
+                          Google account verified
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -689,28 +579,6 @@ export default function TelegramListPage() {
                 </>
               )}
 
-              {subStep === 7 && (
-                <div className="rounded-3xl bg-[#F5F2FA] p-5">
-                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#0088cc] text-white"><TelegramIcon size={26} /></span>
-                  <h2 className="mt-4 text-lg font-bold">Get buyer messages even when Koombo is closed</h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                    Connect your Telegram account to receive buyer messages right away. Your messages will still be saved and shown in the seller dashboard.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void connectTelegramForSeller()}
-                    disabled={isSubmitting || telegramConnected}
-                    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0088cc] px-4 text-sm font-bold text-white disabled:opacity-60"
-                  >
-                    {isSubmitting && <Spinner />}
-                    {telegramConnected ? "Telegram connected" : "Connect Telegram"}
-                  </button>
-                  <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-                    Telegram will open. Tap <strong>Start</strong> in the Koombo bot to finish linking. You can skip this and connect later from your dashboard.
-                  </p>
-                  {telegramNotice && <p role="status" className="mt-3 text-sm font-semibold text-[#5B21B6]">{telegramNotice}</p>}
-                </div>
-              )}
             </div>
           </div>
         </main>
@@ -729,7 +597,7 @@ export default function TelegramListPage() {
             }`}
           >
             {isSubmitting && <Spinner />}
-            {subStep < 6 ? "Next" : subStep === 6 ? "Create account" : "Continue to dashboard"}
+            {subStep < 5 ? "Next" : "Create account"}
           </button>
         </footer>
       </div>

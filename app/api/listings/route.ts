@@ -1,9 +1,45 @@
-// main-site/app/api/listings/route.ts
+// Seller App Router listing API: AI analysis and listing submission.
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
+import { getServerBackendBaseUrl } from '@/lib/server-backend';
 
-const BACKEND_URL = (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_BASE || process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BACKEND_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:5000' : 'https://koombo-back.onrender.com')).replace(/\/+$/, '').replace(/\/api$/i, '');
 const ADMIN_WEBHOOK_URL = process.env.ADMIN_WEBHOOK_URL || 'https://unimart-admin-ecru.vercel.app/';
+
+export const runtime = 'nodejs';
+export const maxDuration = 90;
+
+async function readResponseData(response: Response): Promise<any> {
+  const text = await response.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: text.slice(0, 500) };
+  }
+}
+
+function upstreamErrorMessage(data: any, fallback: string): string {
+  return typeof data?.error === 'string'
+    ? data.error
+    : typeof data?.message === 'string'
+      ? data.message
+      : fallback;
+}
+
+function backendUnavailableResponse(reason: string) {
+  console.error('[seller-api:listings] Backend configuration error:', reason);
+  return NextResponse.json(
+    { success: false, error: reason, code: 'BACKEND_NOT_CONFIGURED' },
+    { status: 503 },
+  );
+}
+
+function upstreamFailureStatus(error: any): number {
+  const code = error?.cause?.code || error?.code;
+  if (error?.name?.toLowerCase().includes('timeout') || error?.name === 'AbortError' || code === 'ETIMEDOUT') return 504;
+  if (['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH'].includes(code)) return 503;
+  return 502;
+}
 
 const JUMIA_CATEGORIES = {
   electronics: {
@@ -121,25 +157,6 @@ function parseAIResponse(content: string): any {
   }
   
   throw new Error('No valid JSON found in response');
-}
-
-// Retry function for API calls
-async function callWithRetry<T>(
-  fn: () => Promise<T>,
-  retries = 3,
-  delay = 1000,
-  backoff = 2
-): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    if (retries === 0) throw error;
-    
-    console.log(`⏱️ Retrying... ${retries} attempts left. Waiting ${delay}ms`);
-    await new Promise(resolve => setTimeout(resolve, delay));
-    
-    return callWithRetry(fn, retries - 1, delay * backoff, backoff);
-  }
 }
 
 function normalizeString(value: any, fallback = '') {
@@ -264,113 +281,126 @@ async function sendWebhookNotification(listingData: any, sellerData: any) {
 
 // Handle AI analysis (POST with image) and listing submission (POST with JSON)
 export async function POST(req: NextRequest) {
+  let isAiRequest = false;
   try {
     const contentType = req.headers.get('content-type') || '';
     
     // Case 1: AI Analysis - FormData with image or video
     if (contentType.includes('multipart/form-data')) {
-      console.log('📸 Processing media for AI analysis...');
+      isAiRequest = true;
+      console.info('[seller-api:listings] Received AI media analysis request.');
+
+      const authorization = req.headers.get('authorization');
+      if (!authorization || !/^Bearer\s+\S+/i.test(authorization)) {
+        return NextResponse.json({
+          success: false,
+          error: 'Please sign in again before using AI listing analysis.',
+          code: 'SELLER_AUTH_REQUIRED',
+        }, { status: 401 });
+      }
 
       const formData = await req.formData();
       const imageFiles = [...formData.getAll('images'), formData.get('image')]
         .filter((file): file is File => file instanceof File && file.size > 0);
-      const imageFile = imageFiles[0] || (formData.get('video') as File | null);
+      const rawVideo = formData.get('video');
 
-      if (!imageFile) {
-        return NextResponse.json(
-          { success: false, error: 'No media file provided (send an image or a video)' },
-          { status: 400 }
-        );
-      }
-
-      // Validate file type - both images and videos accepted
-      const isImage = imageFile.type.startsWith('image/');
-      const isVideo = imageFile.type.startsWith('video/');
-
-      if (!isImage && !isVideo) {
-        return NextResponse.json(
-          { success: false, error: 'File must be an image or a video' },
-          { status: 400 }
-        );
-      }
-
-      const maxSize = isVideo ? 50 * 1024 * 1024 : 15 * 1024 * 1024;
-      if (imageFile.size > maxSize) {
-        return NextResponse.json(
-          { success: false, error: `File size must be less than ${isVideo ? '50MB' : '15MB'}` },
-          { status: 400 }
-        );
-      }
-
-      // Videos skip AI analysis (the vision model is image-only); the seller fills the form manually
-      if (isVideo) {
-        console.log('🎬 Video received — skipping AI analysis (image-only model)');
-        const fallbackTemplate = JUMIA_CATEGORIES.other;
+      if (!imageFiles.length && rawVideo instanceof File) {
         return NextResponse.json({
-          success: true,
-          type: 'ai-analysis',
-          listing: {
-            title: '',
-            description: '',
-            category: fallbackTemplate.name,
-            confidence: 0,
-            productType: 'other',
-          },
-          formTemplate: {
-            category: 'other',
-            fields: fallbackTemplate.fields,
-            subcategories: fallbackTemplate.subcategories,
-          },
-        });
+          success: false,
+          error: 'Video analysis needs sampled image frames. Please retry from the Create Listing page so it can prepare frames from the video.',
+          code: 'VIDEO_FRAMES_REQUIRED',
+        }, { status: 415 });
       }
+      if (!imageFiles.length) {
+        return NextResponse.json(
+          { success: false, error: 'Upload at least one product photo or sampled video frame.', code: 'AI_IMAGES_REQUIRED' },
+          { status: 400 }
+        );
+      }
+
+      if (imageFiles.length > 5) {
+        return NextResponse.json(
+          { success: false, error: 'Analyze up to five product photos or video frames at a time.', code: 'AI_TOO_MANY_IMAGES' },
+          { status: 413 }
+        );
+      }
+
+      const totalBytes = imageFiles.reduce((total, file) => total + file.size, 0);
+      if (imageFiles.some((file) => !file.type.startsWith('image/'))) {
+        return NextResponse.json(
+          { success: false, error: 'AI analysis accepts photos or sampled video frames only.', code: 'AI_IMAGE_FORMAT_REQUIRED' },
+          { status: 415 }
+        );
+      }
+      if (imageFiles.some((file) => file.size > 15 * 1024 * 1024) || totalBytes > 50 * 1024 * 1024) {
+        return NextResponse.json(
+          { success: false, error: 'Use images no larger than 15 MB each and 50 MB total.', code: 'AI_IMAGE_SIZE_LIMIT' },
+          { status: 413 }
+        );
+      }
+
+      console.info('[seller-api:listings] Validated AI images.', {
+        imageCount: imageFiles.length,
+        totalBytes,
+        mediaType: formData.get('mediaType') === 'video' ? 'video-frames' : 'photos',
+      });
 
       // Check API key for AI analysis
-      const apiKey = process.env.OPENROUTER_API_KEY;
+      const apiKey = String(process.env.OPENROUTER_API_KEY || '').trim();
       if (!apiKey) {
-        const authorization = req.headers.get('authorization');
-        if (!authorization) {
-          return NextResponse.json({
-            success: false,
-            error: 'Please sign in again before using AI listing analysis.',
-            code: 'SELLER_AUTH_REQUIRED',
-          }, { status: 401 });
-        }
+        const backend = getServerBackendBaseUrl(req.url);
+        if (!backend.url) return backendUnavailableResponse(backend.error || 'Backend URL is unavailable.');
 
-        const backendResponse = await fetch(`${BACKEND_URL}/api/listings/ai-analyze`, {
+        console.info('[seller-api:listings] Forwarding seller-authenticated AI analysis to Express backend.');
+        const backendResponse = await fetch(`${backend.url}/api/listings/ai-analyze`, {
           method: 'POST',
           headers: { Authorization: authorization },
           body: formData,
           cache: 'no-store',
-          signal: AbortSignal.timeout(50_000),
+          signal: AbortSignal.timeout(80_000),
         });
-        const backendData = await backendResponse.json().catch(() => null);
+        const backendData = await readResponseData(backendResponse);
+        if (!backendResponse.ok) {
+          console.error('[seller-api:listings] Backend AI analysis failed:', {
+            status: backendResponse.status,
+            code: backendData?.code,
+            error: backendData?.error || backendData?.message,
+          });
+        }
         return NextResponse.json(
           backendData || { success: false, error: 'AI analysis service returned an invalid response.' },
           { status: backendResponse.status },
         );
       }
 
-      console.log('🔑 OpenRouter API key is configured.');
+      // When OpenRouter is configured in Next.js, validate the seller token with
+      // Express before calling the provider directly.
+      const backend = getServerBackendBaseUrl(req.url);
+      if (!backend.url) return backendUnavailableResponse(backend.error || 'Backend URL is unavailable.');
+      const authResponse = await fetch(`${backend.url}/api/sellers/auth/me`, {
+        headers: { Authorization: authorization },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!authResponse.ok) {
+        const authData = await readResponseData(authResponse);
+        return NextResponse.json(
+          { success: false, error: upstreamErrorMessage(authData, 'Your seller session has expired. Sign in again.'), code: 'SELLER_AUTH_REQUIRED' },
+          { status: authResponse.status === 403 ? 403 : 401 },
+        );
+      }
 
       // Initialize OpenAI client for AI analysis with timeout
       const client = new OpenAI({
         baseURL: "https://openrouter.ai/api/v1",
         apiKey: apiKey,
-        timeout: 30000, // 30 second timeout
-        maxRetries: 3,
+        timeout: 70000,
+        maxRetries: 0,
         defaultHeaders: {
           "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
           "X-Title": "Uni-Mart Lister",
         },
       });
-
-      // Convert image to base64
-      const bytes = await imageFile.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-      const base64Image = buffer.toString('base64');
-      const mimeType = imageFile.type;
-      
-      console.log('🖼️ Image converted, size:', buffer.length, 'bytes');
 
       // AI analysis prompt
       const isVideoFrames = formData.get('mediaType') === 'video';
@@ -405,11 +435,11 @@ Choose one detectedCategory exactly from: electronics, fashion, books, home, foo
 }
 Use confidence from 0 to 1 to express confidence in product identification. Do not use filename or assume details that are not shown.`;
 
-      const visionModel = process.env.OPENROUTER_VISION_MODEL
-        || process.env.OPENROUTER_MODEL
-        || process.env.OPENROUTER_PRIMARY_MODEL
-        || 'qwen/qwen3.7-plus';
-      console.log('🤖 Calling OpenRouter API with configured vision model');
+      const visionModel = String(process.env.OPENROUTER_VISION_MODEL || 'qwen/qwen3.7-plus').trim();
+      console.info('[seller-api:listings] Calling OpenRouter for listing analysis.', {
+        model: visionModel,
+        imageCount: imageFiles.length,
+      });
 
       // Use retry logic for the API call
       const imageParts = await Promise.all(imageFiles.slice(0, 10).map(async (file) => {
@@ -435,20 +465,14 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
         max_tokens: maxTokens,
       });
 
-      let completion = await callWithRetry(async () => {
-        return requestListing(3000);
+      const completion = await requestListing(4000);
+
+      console.info('[seller-api:listings] OpenRouter response received.', {
+        model: visionModel,
+        finishReason: completion.choices[0]?.finish_reason,
       });
 
-      console.log('✅ OpenRouter API call successful');
-
-      let content = getAssistantText(completion.choices[0]?.message?.content);
-      if (!content) {
-        // Some vision providers spend the initial output budget on reasoning
-        // and return an empty message. Give the provider one larger generation
-        // before surfacing a useful error to the seller.
-        completion = await callWithRetry(() => requestListing(6000), 1, 500, 1);
-        content = getAssistantText(completion.choices[0]?.message?.content);
-      }
+      const content = getAssistantText(completion.choices[0]?.message?.content);
       if (!content) {
         const finishReason = completion.choices[0]?.finish_reason;
         console.error('OpenRouter returned an empty listing response', {
@@ -463,8 +487,6 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
             : 'The AI could not read listing details from these photos. Try a clearer photo with the product label visible.',
         }, { status: 502 });
       }
-      console.log('📄 Raw response preview:', content.substring(0, 200) + '...');
-      
       // Parse the extracted data
       let extractedData;
       try {
@@ -472,14 +494,19 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
         if (!extractedData || typeof extractedData.extractedFields !== 'object' || !extractedData.extractedFields) {
           throw new Error('AI response did not contain extracted product fields');
         }
-        console.log('📊 Parsed data:', JSON.stringify(extractedData, null, 2).substring(0, 200) + '...');
+        console.info('[seller-api:listings] Parsed AI fields.', {
+          model: visionModel,
+          category: extractedData.detectedCategory,
+          titlePresent: Boolean(extractedData.extractedFields.title),
+          suggestedPricePresent: extractedData.extractedFields.suggestedPrice != null,
+        });
       } catch (parseError) {
-        console.error('❌ Failed to parse AI response:', parseError);
+        console.error('[seller-api:listings] Failed to parse OpenRouter response:', parseError);
         return NextResponse.json({
           success: false,
-          error: 'AI returned invalid data format',
-          debug: content.substring(0, 200)
-        }, { status: 500 });
+          error: 'The AI provider returned incomplete product details. Please try again with a clearer image.',
+          code: 'AI_INVALID_RESPONSE',
+        }, { status: 502 });
       }
 
       // Get category template
@@ -512,6 +539,19 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
       console.log('📝 Submitting listing to backend...');
       
       const body = await req.json();
+      const authorization = req.headers.get('authorization');
+      if (!authorization || !/^Bearer\s+\S+/i.test(authorization)) {
+        return NextResponse.json(
+          { success: false, error: 'Please sign in again before submitting a listing.', code: 'SELLER_AUTH_REQUIRED' },
+          { status: 401 },
+        );
+      }
+      if (!normalizeString(body.sellerId)) {
+        return NextResponse.json(
+          { success: false, error: 'Seller identity is missing. Please sign in again.', code: 'SELLER_ID_REQUIRED' },
+          { status: 400 },
+        );
+      }
       
       // Validate required fields
       const required = ['sellerName', 'sellerEmail', 'title', 'description', 'category', 'condition', 'price'];
@@ -543,23 +583,41 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
         isActive: false,
       };
 
-      console.log('📤 Sending to backend:', BACKEND_URL);
+      const backend = getServerBackendBaseUrl(req.url);
+      if (!backend.url) return backendUnavailableResponse(backend.error || 'Backend URL is unavailable.');
+
+      console.info('[seller-api:listings] Forwarding listing submission to Express backend.');
 
       // Send to Express backend
-      const authorization = req.headers.get('authorization');
-      const backendResponse = await fetch(`${BACKEND_URL}/api/listings`, {
+      const backendResponse = await fetch(`${backend.url}/api/listings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(authorization ? { Authorization: authorization } : {}),
         },
         body: JSON.stringify(backendPayload),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(30_000),
       });
 
-      const data = await backendResponse.json();
+      const data = await readResponseData(backendResponse);
 
       if (!backendResponse.ok) {
-        throw new Error(data.error || 'Failed to save listing');
+        const message = upstreamErrorMessage(data, 'The backend rejected the listing submission.');
+        console.error('[seller-api:listings] Backend rejected listing submission:', backendResponse.status, message);
+        return NextResponse.json({
+          ...(data && typeof data === 'object' ? data : {}),
+          success: false,
+          error: message,
+        }, { status: backendResponse.status });
+      }
+
+      if (!data || typeof data !== 'object') {
+        console.error('[seller-api:listings] Backend returned an invalid listing response.');
+        return NextResponse.json(
+          { success: false, error: 'The backend returned an invalid listing response.' },
+          { status: 502 },
+        );
       }
 
       console.log('✅ Listing saved to backend');
@@ -581,7 +639,7 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
         type: 'submission',
         data: data.data || data,
         message: 'Listing saved successfully. A confirmation email will be sent shortly.'
-      });
+      }, { status: backendResponse.status });
     }
     
     else {
@@ -592,39 +650,65 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
     }
 
   } catch (error: any) {
-    console.error('❌ Detailed Error:', {
+    console.error('[seller-api:listings] Request failed:', {
       name: error.name,
       message: error.message,
       code: error.code,
-      cause: error.cause,
-      stack: error.stack
+      status: error.status,
+      cause: error.cause?.message || error.cause?.code,
+      stack: error.stack,
     });
-    
-    // Check if it's a network error
-    if (error.code === 'ETIMEDOUT' || error.cause?.code === 'ETIMEDOUT') {
+
+    const openRouterStatus = Number(error.status || error.response?.status);
+    if (isAiRequest && openRouterStatus) {
+      const status = openRouterStatus === 429 ? 503 : openRouterStatus === 408 ? 504 : 502;
       return NextResponse.json({
         success: false,
-        error: 'Connection to OpenRouter timed out. Please check your network and try again.',
-        details: 'The request took too long to complete. This might be due to network issues or OpenRouter service being slow.'
+        error: openRouterStatus === 401
+          ? 'AI authentication failed. Please contact support.'
+          : openRouterStatus === 402
+            ? 'The AI service needs billing or credits. Please try again later.'
+            : openRouterStatus === 429
+              ? 'AI requests are temporarily rate-limited. Please try again shortly.'
+              : openRouterStatus === 404
+                ? 'The configured AI model is unavailable. Please contact support.'
+                : 'The AI provider could not analyze this media. Please try again.',
+        code: openRouterStatus === 401 ? 'AI_AUTH_FAILED'
+          : openRouterStatus === 402 ? 'AI_BILLING_REQUIRED'
+            : openRouterStatus === 429 ? 'AI_RATE_LIMITED'
+              : openRouterStatus === 404 ? 'AI_MODEL_UNAVAILABLE'
+                : 'AI_PROVIDER_ERROR',
+      }, { status });
+    }
+
+    const errorCode = error?.cause?.code || error?.code;
+    if (isAiRequest && (errorCode === 'ENOTFOUND' || errorCode === 'ECONNREFUSED' || errorCode === 'ECONNRESET')) {
+      return NextResponse.json({
+        success: false,
+        error: 'Could not connect to the AI service. Check the server network and try again.',
+        code: 'AI_PROVIDER_UNAVAILABLE',
       }, { status: 503 });
     }
     
-    // Check if it's a DNS error
-    if (error.code === 'ENOTFOUND' || error.cause?.code === 'ENOTFOUND') {
-      return NextResponse.json({
-        success: false,
-        error: 'Could not resolve OpenRouter API domain. Please check your DNS settings.',
-        details: 'Unable to connect to openrouter.ai. This might be a DNS issue.'
-      }, { status: 503 });
-    }
-    
+    const status = upstreamFailureStatus(error);
+    const clientMessage = isAiRequest
+      ? status === 504
+        ? 'AI analysis took too long. Please try again with fewer or smaller images.'
+        : 'AI analysis could not reach its service. Please try again shortly.'
+      : status === 504
+        ? 'The backend took too long to respond. Please try again.'
+        : status === 503
+          ? 'The Koombo backend is unavailable. Please try again shortly.'
+          : 'The listing request could not be completed. Please try again.';
     return NextResponse.json(
       { 
         success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error',
-        details: error.cause?.message || 'No additional details'
+        error: clientMessage,
+        code: isAiRequest
+          ? status === 504 ? 'AI_ANALYSIS_TIMEOUT' : 'AI_ANALYSIS_UNAVAILABLE'
+          : status === 503 ? 'BACKEND_UNAVAILABLE' : status === 504 ? 'BACKEND_TIMEOUT' : 'LISTING_REQUEST_FAILED',
       },
-      { status: 500 }
+      { status }
     );
   }
 }
@@ -633,14 +717,30 @@ Use confidence from 0 to 1 to express confidence in product identification. Do n
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+    const authorization = req.headers.get('authorization');
+    const sellerId = searchParams.get('sellerId');
+    if (!authorization || !/^Bearer\s+\S+/i.test(authorization)) {
+      return NextResponse.json(
+        { success: false, error: 'Please sign in again to view your listings.', code: 'SELLER_AUTH_REQUIRED' },
+        { status: 401 },
+      );
+    }
+    if (!sellerId) {
+      return NextResponse.json(
+        { success: false, error: 'A sellerId is required to retrieve seller listings.', code: 'SELLER_ID_REQUIRED' },
+        { status: 400 },
+      );
+    }
     const status = searchParams.get('status');
     const category = searchParams.get('category');
-    const sellerId = searchParams.get('sellerId');
     const sellerEmail = searchParams.get('sellerEmail');
     const limit = searchParams.get('limit') || '50';
     const page = searchParams.get('page') || '1';
     
-    let url = `${BACKEND_URL}/api/listings`;
+    const backend = getServerBackendBaseUrl(req.url);
+    if (!backend.url) return backendUnavailableResponse(backend.error || 'Backend URL is unavailable.');
+
+    const url = new URL(`${backend.url}/api/listings`);
     const params = new URLSearchParams();
     
     if (status) params.append('status', status);
@@ -650,29 +750,49 @@ export async function GET(req: NextRequest) {
     if (limit) params.append('limit', limit);
     if (page) params.append('page', page);
     
-    if (params.toString()) {
-      url += `?${params.toString()}`;
+    url.search = params.toString();
+
+    console.info('[seller-api:listings] Fetching listings from Express backend.');
+
+    const response = await fetch(url, {
+      headers: { Authorization: authorization },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = await readResponseData(response);
+
+    if (!response.ok) {
+      const message = upstreamErrorMessage(data, 'The backend could not retrieve listings.');
+      console.error('[seller-api:listings] Backend listing retrieval failed:', response.status, message);
+      return NextResponse.json({
+        ...(data && typeof data === 'object' ? data : {}),
+        success: false,
+        error: message,
+      }, { status: response.status });
     }
 
-    console.log('📥 Fetching listings from:', url);
-
-    const authorization = req.headers.get('authorization');
-    const response = await fetch(url, {
-      headers: authorization ? { Authorization: authorization } : undefined,
-      cache: 'no-store',
-    });
-    const data = await response.json();
-
     return NextResponse.json({
-      success: response.ok && data.success !== false,
+      success: data?.success !== false,
       data: data.data || data,
+      total: Number(data?.total) || 0,
+      page: Number(data?.page) || Number(page),
+      pages: Number(data?.pages) || 1,
       type: 'listings'
     }, { status: response.status });
   } catch (error) {
-    console.error('❌ Error fetching listings:', error);
+    const status = upstreamFailureStatus(error);
+    console.error('[seller-api:listings] Listing retrieval failed:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to fetch listings' },
-      { status: 500 }
+      {
+        success: false,
+        error: status === 504
+          ? 'The backend took too long to respond. Please try again.'
+          : status === 503
+            ? 'The Koombo backend is unavailable. Please try again shortly.'
+            : 'Could not retrieve listings from the backend.',
+        code: status === 503 ? 'BACKEND_UNAVAILABLE' : status === 504 ? 'BACKEND_TIMEOUT' : 'LISTINGS_REQUEST_FAILED',
+      },
+      { status }
     );
   }
 }

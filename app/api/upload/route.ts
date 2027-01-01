@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { getServerBackendBaseUrl } from "@/lib/server-backend";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const BACKEND_URL = (
-  process.env.BACKEND_URL ||
-  process.env.NEXT_PUBLIC_API_BASE ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:5000" : "https://koombo-back.onrender.com")
-).replace(/\/+$/, "").replace(/\/api$/i, "");
-
 export async function POST(req: NextRequest) {
   try {
+    const authorization = req.headers.get("authorization") || "";
+    if (!/^Bearer\s+\S+/i.test(authorization)) {
+      return NextResponse.json({ success: false, error: "Sign in again before uploading product media." }, { status: 401 });
+    }
     const incoming = await req.formData();
     const file = incoming.get("file");
     if (!(file instanceof File)) {
@@ -29,62 +23,46 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `This ${file.type.startsWith("video/") ? "video" : "photo"} exceeds the upload size limit.` }, { status: 413 });
     }
 
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-    const cloudApiKey = process.env.CLOUDINARY_API_KEY;
-    const cloudApiSecret = process.env.CLOUDINARY_API_SECRET;
-    if (cloudName && cloudApiKey && cloudApiSecret) {
-      const timestamp = Math.floor(Date.now() / 1000);
-      const publicId = `koombo/${randomUUID()}`;
-      const signature = createHash("sha1")
-        .update(`public_id=${publicId}&timestamp=${timestamp}${cloudApiSecret}`)
-        .digest("hex");
-      const cloudForm = new FormData();
-      cloudForm.append("file", file, file.name);
-      cloudForm.append("api_key", cloudApiKey);
-      cloudForm.append("timestamp", String(timestamp));
-      cloudForm.append("public_id", publicId);
-      cloudForm.append("signature", signature);
-      const cloudResponse = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/auto/upload`, {
-        method: "POST",
-        body: cloudForm,
-      });
-      const cloudData = await cloudResponse.json().catch(() => null);
-      if (!cloudResponse.ok || !cloudData?.secure_url) {
-        return NextResponse.json({ error: cloudData?.error?.message || "The media upload service could not save this file." }, { status: 502 });
-      }
-      return NextResponse.json({ url: String(cloudData.secure_url) });
-    }
-
-    if (process.env.NODE_ENV !== "production") {
-      const extensionByMime: Record<string, string> = {
-        "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-        "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
-      };
-      const extension = extensionByMime[file.type];
-      if (!extension) return NextResponse.json({ error: "Use JPG, PNG, WEBP, MP4, MOV or WEBM files." }, { status: 415 });
-      const filename = `${randomUUID()}.${extension}`;
-      const uploadDirectory = path.join(process.cwd(), "public", "uploads");
-      await mkdir(uploadDirectory, { recursive: true });
-      await writeFile(path.join(uploadDirectory, filename), Buffer.from(await file.arrayBuffer()), { flag: "wx" });
-      return NextResponse.json({ url: `/uploads/${filename}` });
+    const backend = getServerBackendBaseUrl(req.url);
+    if (!backend.url) {
+      console.error("[seller-api:upload] Backend configuration error:", backend.error);
+      return NextResponse.json(
+        { error: backend.error || "The backend URL is not configured." },
+        { status: 503 },
+      );
     }
 
     const outgoing = new FormData();
     outgoing.append("file", file, file.name);
-    const response = await fetch(`${BACKEND_URL}/api/upload`, { method: "POST", body: outgoing });
+    console.info("[seller-api:upload] Forwarding authenticated media upload to persistent backend storage.");
+    const response = await fetch(`${backend.url}/api/media/upload`, {
+      method: "POST",
+      headers: { Authorization: authorization },
+      body: outgoing,
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
     const data = await response.json().catch(() => null);
-    const url = data?.url || data?.secure_url || data?.data?.url || data?.data?.secure_url;
-    if (!response.ok || !url) {
+    const media = data?.media;
+    if (!response.ok || !media?.secure_url || !media?.public_id) {
+      console.error("[seller-api:upload] Backend media upload failed:", response.status);
       return NextResponse.json(
         { error: data?.error || data?.message || "The media upload service could not save this file." },
         { status: response.ok ? 502 : response.status },
       );
     }
-    return NextResponse.json({ url: String(url) });
+    return NextResponse.json({ success: true, url: String(media.secure_url), media });
   } catch (error) {
+    console.error("[seller-api:upload] Media upload failed:", error);
+    const code = error instanceof Error && error.name === "TimeoutError" ? "UPLOAD_TIMEOUT" : "UPLOAD_FAILED";
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Media upload failed. Please try again." },
-      { status: 502 },
+      {
+        error: error instanceof Error && error.name === "TimeoutError"
+          ? "The media upload took too long. Please try again."
+          : "Media upload failed. Please try again.",
+        code,
+      },
+      { status: code === "UPLOAD_TIMEOUT" ? 504 : 502 },
     );
   }
 }
