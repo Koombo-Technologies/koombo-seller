@@ -8,7 +8,7 @@ const BACKEND_URL = (
   process.env.NEXT_PUBLIC_BACKEND_URL ||
   (process.env.NODE_ENV === 'development' ? 'http://localhost:5000' : 'https://koombo-back.onrender.com')
 ).replace(/\/+$/, '').replace(/\/api$/i, '');
-const ADMIN_WEBHOOK_URL = process.env.ADMIN_WEBHOOK_URL || 'https://unimart-admin-ecru.vercel.app/';
+const ADMIN_WEBHOOK_URL = String(process.env.ADMIN_WEBHOOK_URL || '').trim();
 
 function normalizeString(value: any, fallback = '') {
   if (typeof value === 'string') return value.trim();
@@ -33,7 +33,7 @@ function formatAdminPayload(listingData: any, sellerData: any) {
 
   return {
     event: 'listing_submission',
-    source: 'unimart-listing',
+    source: 'koombo-seller',
     submitted_at: new Date().toISOString(),
     seller: {
       name: normalizeString(sellerData.sellerName),
@@ -69,6 +69,7 @@ function formatAdminPayload(listingData: any, sellerData: any) {
 // Helper function to send webhook notification to admin
 async function sendWebhookNotification(listingData: any, sellerData: any) {
   try {
+    if (!ADMIN_WEBHOOK_URL) return { success: true, skipped: true };
     const payload = formatAdminPayload(listingData, sellerData);
 
     console.log('📤 Sending admin webhook payload...');
@@ -170,13 +171,15 @@ export async function POST(req: NextRequest) {
           { status: aiResponse.status },
         );
         
-      } catch (error) {
+        } catch (error) {
         console.error(`[${requestId}] ❌ AI analysis error:`, error);
+          const timedOut = error instanceof Error && error.name === 'TimeoutError';
         return NextResponse.json({
           success: false,
-          error: error instanceof Error ? error.message : 'AI analysis failed',
-          type: 'ai-analysis'
-        }, { status: 500 });
+            error: timedOut ? 'AI analysis took too long. Please try again.' : 'AI analysis service is temporarily unavailable.',
+            type: 'ai-analysis',
+            code: timedOut ? 'AI_ANALYSIS_TIMEOUT' : 'AI_ANALYSIS_UPSTREAM_ERROR',
+          }, { status: timedOut ? 504 : 502 });
       }
     }
     

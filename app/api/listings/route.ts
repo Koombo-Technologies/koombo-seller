@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getServerBackendBaseUrl } from '@/lib/server-backend';
 
-const ADMIN_WEBHOOK_URL = process.env.ADMIN_WEBHOOK_URL || 'https://unimart-admin-ecru.vercel.app/';
+const ADMIN_WEBHOOK_URL = String(process.env.ADMIN_WEBHOOK_URL || '').trim();
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
@@ -224,6 +224,7 @@ function getAssistantText(content: unknown): string {
 // Helper function to send webhook notification to Zapier
 async function sendWebhookNotification(listingData: any, sellerData: any) {
   try {
+    if (!ADMIN_WEBHOOK_URL) return { success: true, skipped: true };
     const payload = {
       seller_name: sellerData.sellerName,
       seller_email: sellerData.sellerEmail,
@@ -251,7 +252,7 @@ async function sendWebhookNotification(listingData: any, sellerData: any) {
       video_count: Array.isArray(listingData.videoUrls) ? listingData.videoUrls.length : 0,
       confidence_score: listingData.confidence,
       submitted_at: new Date().toISOString(),
-      email_subject: `Your Uni-Mart listing "${listingData.title}" is awaiting review`,
+      email_subject: `Your Koombo listing "${listingData.title}" is awaiting review`,
       email_preview: `Your listing was submitted for admin approval. We will let you know when its status changes.`
     };
 
@@ -398,7 +399,7 @@ export async function POST(req: NextRequest) {
         maxRetries: 0,
         defaultHeaders: {
           "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-          "X-Title": "Uni-Mart Lister",
+          "X-Title": "Koombo Seller",
         },
       });
 

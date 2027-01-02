@@ -1,5 +1,5 @@
-// admin-site/src/services/webhookService.js
-const ADMIN_WEBHOOK_URL = 'https://unimart-admin-ecru.vercel.app/';
+// Optional, server-only notification integration configured by deployment.
+const ADMIN_WEBHOOK_URL = String(process.env.ADMIN_WEBHOOK_URL || '').trim();
 
 export const webhookService = {
   /**
@@ -10,6 +10,7 @@ export const webhookService = {
    */
   sendListingNotification: async (listingData, sellerData) => {
     try {
+      if (!ADMIN_WEBHOOK_URL) return { success: true, skipped: true };
       // Prepare the data for Zapier
       const payload = {
         // Seller information
@@ -42,13 +43,13 @@ export const webhookService = {
         submitted_at: new Date().toISOString(),
         
         // Customize your email subject and content
-        email_subject: `🎉 Your UniMart listing "${listingData.title}" has been submitted!`,
-        email_preview: `Thank you for listing with UniMart! Your item is now live.`
+        email_subject: `Your Koombo listing "${listingData.title}" has been submitted!`,
+        email_preview: 'Your listing was submitted and is awaiting review.'
       };
 
-      console.log('📤 Sending webhook notification to Zapier...');
+      console.log('📤 Sending Koombo admin webhook notification...');
       
-      const response = await fetch(ZAPIER_WEBHOOK_URL, {
+      const response = await fetch(ADMIN_WEBHOOK_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -78,15 +79,16 @@ export const webhookService = {
    */
   testWebhook: async () => {
     try {
+      if (!ADMIN_WEBHOOK_URL) return { success: false, skipped: true, error: 'ADMIN_WEBHOOK_URL is not configured.' };
       const testPayload = {
         test: true,
         message: 'Test webhook connection',
         timestamp: new Date().toISOString(),
-        email_subject: '🧪 UniMart Webhook Test',
+        email_subject: 'Koombo webhook test',
         email_preview: 'This is a test to verify webhook connection.'
       };
 
-      const response = await fetch(ZAPIER_WEBHOOK_URL, {
+      const response = await fetch(ADMIN_WEBHOOK_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
