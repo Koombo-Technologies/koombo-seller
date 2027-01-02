@@ -1,8 +1,8 @@
 /* Cache only the generic offline document and fingerprinted public build assets. */
 const BUILD_VERSION = (new URL(self.location.href).searchParams.get('v') || 'local').replace(/[^a-zA-Z0-9._-]/g, '-');
 const CACHE_NAME = `koombo-seller-shell-${BUILD_VERSION}`;
-const NAV_CACHE_NAME = 'koombo-seller-navigation';
-const STATIC_CACHE_NAME = 'koombo-seller-static-assets';
+const NAV_CACHE_NAME = `koombo-seller-navigation-${BUILD_VERSION}`;
+const CURRENT_CACHES = new Set([CACHE_NAME, NAV_CACHE_NAME]);
 const SHELL_URLS = [
   '/offline.html',
   '/seller/launch',
@@ -21,7 +21,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((key) => key.startsWith('koombo-seller-shell-') && key !== CACHE_NAME).map((key) => caches.delete(key)),
+    keys.filter((key) => key.startsWith('koombo-seller-') && !CURRENT_CACHES.has(key)).map((key) => caches.delete(key)),
   )).then(() => self.clients.claim()));
 });
 
@@ -33,10 +33,21 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // Let Next.js own every framework asset request; dev HMR and production chunks
+  // must never be served from or fall back to a service-worker cache.
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/_next/') || url.pathname.startsWith('/api/')) return;
 
   if (SHELL_URLS.includes(url.pathname)) {
-    event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(request, { ignoreSearch: true })).then((cached) => cached || fetch(request)));
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request, { ignoreSearch: true });
+      if (cached) return cached;
+      try {
+        return await fetch(request);
+      } catch {
+        return (await cache.match('/offline.html')) || Response.error();
+      }
+    })());
     return;
   }
 
@@ -70,26 +81,16 @@ self.addEventListener('fetch', (event) => {
       })());
       return;
     }
-    event.respondWith(fetch(request).catch(async () => {
-      const cache = await caches.open(CACHE_NAME);
-      return (await cache.match('/offline.html')) || Response.error();
-    }));
+    event.respondWith((async () => {
+      try {
+        return await fetch(request);
+      } catch {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match('/seller/launch')) || (await cache.match('/offline.html')) || Response.error();
+      }
+    })());
     return;
   }
-
-  // Next.js build assets are content-hashed and contain no seller-specific data.
-  // Do not cache arbitrary images, route data, documents, or authenticated requests.
-  if (!url.pathname.startsWith('/_next/static/') || request.headers.has('authorization')) return;
-
-  event.respondWith(fetch(request).then((response) => {
-    const cacheControl = response.headers.get('cache-control') || '';
-    if (response.ok && response.type === 'basic' && !response.headers.has('set-cookie') &&
-        !/private|no-store/i.test(cacheControl)) {
-      const copy = response.clone();
-      event.waitUntil(caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {}));
-    }
-    return response;
-  }).catch(async () => (await caches.open(STATIC_CACHE_NAME).then((cache) => cache.match(request))) || Response.error()));
 });
 
 self.addEventListener('push', (event) => {

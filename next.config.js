@@ -15,6 +15,14 @@ const nextConfig = {
       bodySizeLimit: '10mb',
     },
   },
+  async headers() {
+    return [
+      {
+        source: '/sw.js',
+        headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }],
+      },
+    ];
+  },
   async redirects() {
     return [
       { source: '/lister/setup', destination: '/seller/setup', permanent: true },

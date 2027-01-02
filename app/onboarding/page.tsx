@@ -3,19 +3,29 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-const unsplash = (id: string, width = 800) =>
-	`https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${width}&q=85`;
-
-const banku = "https://commons.wikimedia.org/wiki/Special:FilePath/Banku_with_Okro_Soup.jpg";
-const marketWoman =
-	"https://sustainablestories.africa/assets/cms-images/_rect4by3800/10950/Ghana%E2%80%99s-Informal-Women-Entrepreneurs-News-Publication.webp";
-const ps4 = unsplash("1606813907291-d86efa9b94db", 1200);
-const fashion = unsplash("1483985988355-763728e1935b");
-const electronics = unsplash("1498049794561-7780e7231661");
-const phones = unsplash("1511707171634-5f897ff02aa9");
-const books = unsplash("1512820790803-83ca734da794");
-const sports = unsplash("1461896836934-ffe607ba8211");
-const cars = unsplash("1492144534655-ae79c964c9d7");
+// Use image assets shipped with this app; no separate public/images folder exists.
+const onboardingImages: Record<string, string> = {
+	fashion: "/5.jpg",
+	"market-woman": "/12.jpg",
+	electronics: "/13.jpg",
+	phones: "/13.jpg",
+	banku: "/12.jpg",
+	cars: "/shop.jpg",
+	groceries: "/7.jpg",
+	beauty: "/1.jpeg",
+	books: "/only.jpg",
+	home: "/112.jpg",
+	sports: "/77.jpg",
+	baby: "/shop.jpg",
+	toys: "/5.jpg",
+	health: "/1.jpeg",
+	art: "/112.jpg",
+	music: "/13.jpg",
+	pets: "/shop.jpg",
+	industrial: "/13.jpg",
+	others: "/shop.jpg",
+};
+const img = (file: string) => onboardingImages[file] || "/shop.jpg";
 
 const locations = ["Sunyani", "Kumasi", "Accra", "Takoradi", "Cape Coast", "Tamale", "Other"];
 
@@ -35,86 +45,88 @@ const slides = [
 ];
 
 const categories = [
-	["Fashion", "Clothing, shoes, bags and accessories", fashion],
-	["Electronics", "Gadgets, appliances and electronic devices", electronics],
-	["Phones & Accessories", "Smartphones, cases and phone accessories", phones],
-	["Food & Beverages", "Meals, drinks, snacks and local dishes", banku],
-	["Groceries & Supermarket", "Foodstuffs, household supplies and groceries", unsplash("1542838132-92c53300491e")],
-	["Beauty & Personal Care", "Skincare, makeup, hair and beauty products", unsplash("1596462502278-27bfdc403348")],
-	["Books & Stationery", "Books, novels, pens and school supplies", books],
-	["Home & Furniture", "Furniture, decorations and home essentials", unsplash("1600210492486-724fe5c67fb0")],
-	["Sports & Fitness", "Sportswear, gym equipment and accessories", sports],
-	["Cars & Automotive", "Cars, vehicle parts and accessories", cars],
-	["Baby & Kids", "Baby products, children's clothing and toys", unsplash("1516627145497-ae6968895b74")],
-	["Toys & Games", "Gaming consoles, PS4 controllers, toys and board games", ps4],
-	["Health & Wellness", "Wellness products and health essentials", unsplash("1505751172876-fa1923c5c528")],
-	["Art & Crafts", "Handmade products, artwork and creative pieces", unsplash("1513364776144-60967b0f800f")],
-	["Music & Instruments", "Musical instruments and audio equipment", unsplash("1511379938547-c1f69419868d")],
-	["Pet Supplies", "Pet food, accessories and animal essentials", unsplash("1450778869180-41d0601e046e")],
-	["Industrial & Business", "Business equipment, tools and supplies", unsplash("1581092160562-40aa08e78837")],
-	["Others", "Something different? Your business belongs here.", unsplash("1441986300917-64674bd600d8")],
-].map(([name, description, image]) => ({ name, description, image }));
+	["Fashion", "Clothing, shoes, bags and accessories", "fashion"],
+	["Electronics", "Gadgets, appliances and electronic devices", "electronics"],
+	["Phones & Accessories", "Smartphones, cases and phone accessories", "phones"],
+	["Food & Beverages", "Meals, drinks, snacks and local dishes", "banku"],
+	["Groceries & Supermarket", "Foodstuffs, household supplies and groceries", "groceries"],
+	["Beauty & Personal Care", "Skincare, makeup, hair and beauty products", "beauty"],
+	["Books & Stationery", "Books, novels, pens and school supplies", "books"],
+	["Home & Furniture", "Furniture, decorations and home essentials", "home"],
+	["Sports & Fitness", "Sportswear, gym equipment and accessories", "sports"],
+	["Cars & Automotive", "Cars, vehicle parts and accessories", "cars"],
+	["Baby & Kids", "Baby products, children's clothing and toys", "baby"],
+	["Toys & Games", "Gaming consoles, PS4 controllers, toys and board games", "toys"],
+	["Health & Wellness", "Wellness products and health essentials", "health"],
+	["Art & Crafts", "Handmade products, artwork and creative pieces", "art"],
+	["Music & Instruments", "Musical instruments and audio equipment", "music"],
+	["Pet Supplies", "Pet food, accessories and animal essentials", "pets"],
+	["Industrial & Business", "Business equipment, tools and supplies", "industrial"],
+	["Others", "Something different? Your business belongs here.", "others"],
+].map(([name, description, file]) => ({ name, description, file }));
 
-const introImages = [
+const intro = [
 	[
-		[fashion, "Fashion", "h-[190px] sm:h-[250px]"],
-		[marketWoman, "African market business", "h-[230px] sm:h-[280px]"],
-		[electronics, "Technology", "h-[220px] sm:h-[290px]"],
-		[banku, "Banku & Okro Soup", "h-[170px] sm:h-[220px]"],
-		[phones, "Smart devices", "h-[190px] sm:h-[240px]"],
-		[cars, "Cars & automotive", "h-[210px] sm:h-[270px]"],
+		[["fashion", "Fashion"], ["market-woman", "African market business"]],
+		[["electronics", "Technology"], ["banku", "Banku & Okro Soup"]],
+		[["phones", "Smart devices"], ["cars", "Cars & automotive"]],
 	],
 	[
-		[books, "Books & learning", "h-[200px] sm:h-[260px]"],
-		[sports, "Sports", "h-[240px] sm:h-[300px]"],
-		[marketWoman, "African market entrepreneurs", "h-[210px] sm:h-[270px]"],
-		[fashion, "Fashion", "h-[180px] sm:h-[230px]"],
-		[phones, "Electronics", "h-[220px] sm:h-[280px]"],
-		[ps4, "Gaming consoles", "h-[190px] sm:h-[240px]"],
+		[["books", "Books & learning"], ["sports", "Sports"]],
+		[["market-woman", "Market entrepreneurs"], ["fashion", "Fashion"]],
+		[["phones", "Electronics"], ["toys", "Gaming consoles"]],
 	],
 ];
 
-const pinShapes = ["aspect-[3/4]", "aspect-square", "aspect-[2/3]", "aspect-[4/5]", "aspect-[5/6]"];
+// Aspect ratios (not fixed heights) keep cards in proportion on every screen.
+const shapes = [
+	["aspect-[3/4]", "aspect-[4/5]"],
+	["aspect-[4/5]", "aspect-[2/3]"],
+	["aspect-[2/3]", "aspect-[3/4]"],
+];
+
+const motions = [
+	"animate-[columnUp_25s_linear_infinite]",
+	"animate-[columnDown_30s_linear_infinite]",
+	"animate-[columnUp_27s_linear_infinite]",
+];
 
 const badge =
 	"inline-flex items-center gap-2 rounded-full bg-[#eee7f8] px-4 py-2 text-[10px] font-black tracking-[.16em] text-[#5420A8] sm:text-xs";
-const heading = "text-4xl font-black leading-[1.08] tracking-[-.05em] sm:text-5xl lg:text-6xl";
+const heading = "text-3xl font-black leading-[1.08] tracking-[-.05em] sm:text-5xl lg:text-6xl";
 const primary =
-	"flex items-center justify-center gap-3 rounded-2xl bg-[#5420A8] px-8 py-4 font-extrabold text-white shadow-lg transition hover:bg-[#421582] disabled:cursor-not-allowed disabled:opacity-40";
-const secondary = "rounded-2xl border border-[#e6e0e9] bg-white px-6 py-4 font-bold";
+	"flex items-center justify-center gap-2 rounded-2xl bg-[#5420A8] px-5 py-4 font-extrabold text-white shadow-lg transition hover:bg-[#421582] disabled:cursor-not-allowed disabled:opacity-40 sm:px-8";
+const secondary = "rounded-2xl border border-[#e6e0e9] bg-white px-4 py-4 font-bold sm:px-6";
+
+// Photo drawn inside an SVG. "slice" crops to fill without stretching.
+function SvgPhoto({ src }: { src: string }) {
+	return (
+		<svg className="absolute inset-0 h-full w-full" aria-hidden="true">
+			<rect width="100%" height="100%" fill="#d9ccea" />
+			<image href={src} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
+		</svg>
+	);
+}
 
 function KoomboLogo({ className = "h-11 w-11" }: { className?: string }) {
 	return <img src="/logo.png" alt="Koombo logo" className={`${className} shrink-0 object-contain`} />;
 }
 
 function PinterestVisual({ slide }: { slide: number }) {
-	const columns = [
-		{ items: [0, 1, 2], motion: "animate-[columnUp_25s_linear_infinite]" },
-		{ items: [3, 4, 5], motion: "-mt-24 animate-[columnDown_30s_linear_infinite]" },
-		{ items: [2, 3, 4], motion: "-mt-12 animate-[columnUp_27s_linear_infinite]" },
-	];
-
 	return (
-		<div className="relative mx-auto h-[410px] w-full max-w-[540px] overflow-hidden rounded-[35px] bg-[#f0eaf5] sm:h-[510px] lg:h-[650px]">
-			<div className="absolute inset-0 grid grid-cols-3 gap-3 px-3">
-				{columns.map((column, c) => (
-					<div key={c} className={column.motion}>
-						{[...column.items, ...column.items].map((item, i) => {
-							const [src, label, size] = introImages[slide][item];
-
+		<div className="mx-auto flex w-full max-w-[540px] flex-col gap-3">
+		<div className="relative h-[clamp(260px,45svh,420px)] overflow-hidden rounded-3xl bg-[#f0eaf5] sm:h-[480px] lg:h-[560px]">
+			<div className="grid grid-cols-3 items-start gap-2 px-2 sm:gap-3 sm:px-3">
+				{intro[slide].map((column, c) => (
+					<div key={c} className={motions[c]}>
+						{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+							const [file, label] = column[i % 2];
 							return (
-								<div
-									key={i}
-									className={`float-card float-card-${(i + c) % 6} group relative mb-3 w-full overflow-hidden rounded-[22px] bg-[#e9e2ed] shadow-sm ${size}`}
-								>
-									<div
-										className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-110"
-										style={{ backgroundImage: `url("${src}")` }}
-									/>
-									<div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
-									<p className="absolute bottom-0 left-0 p-3 text-xs font-bold text-white sm:p-4 sm:text-sm">
-										{label}
-									</p>
+								<div key={i} className={`relative mb-2 overflow-hidden rounded-2xl sm:mb-3 ${shapes[c][i % 2]}`}>
+									<SvgPhoto src={img(file)} />
+									<div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-8 sm:p-3 sm:pt-10">
+										<p className="text-[11px] font-bold leading-tight text-white sm:text-sm">{label}</p>
+									</div>
 								</div>
 							);
 						})}
@@ -122,27 +134,47 @@ function PinterestVisual({ slide }: { slide: number }) {
 				))}
 			</div>
 
-			<div className="absolute bottom-7 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/70 bg-white/95 px-5 py-3 shadow-xl backdrop-blur-md sm:px-7 sm:py-4">
-				<KoomboLogo className="h-10 w-10" />
-				<div>
-					<p className="text-sm font-black">Koombo</p>
-					<p className="whitespace-nowrap text-[9px] font-bold tracking-widest text-[#5420A8]">
-						SELL. SHARE. GROW.
-					</p>
-				</div>
+		</div>
+
+			<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-[#0F7C8C] px-4 py-3 text-center text-white">
+				<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white">
+					<KoomboLogo className="h-8 w-8" />
+				</span>
+				<p className="text-lg font-black">Koombo</p>
+				<p className="text-xs font-bold tracking-widest sm:text-sm">SELL. SHARE. GROW.</p>
 			</div>
 		</div>
 	);
 }
 
-function PinCard({
+// Line drawings for each category
+const categoryArt: Record<string, string> = {
+	fashion: "M17 8l-11 7 5 8 5-3v20h16V20l5 3 5-8-11-7c-2 6-12 6-14 0z",
+	electronics: "M8 10h32v22H8zM4 38h40M19 32l-2 6M29 32l2 6",
+	phones: "M15 5h18a3 3 0 0 1 3 3v32a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM21 37h6",
+	banku: "M6 24h36a18 16 0 0 1-36 0zM16 17c-3-4 3-5 0-9M24 17c-3-4 3-5 0-9M32 17c-3-4 3-5 0-9",
+	groceries: "M4 8h7l5 24h22l5-17H13M19 40h.1M35 40h.1",
+	beauty: "M17 22h14v20H17zM20 22v-7h8v7M20 15V6l8 5v4",
+	books: "M24 12C18 7 10 7 5 9v30c5-2 13-2 19 3 6-5 14-5 19-3V9c-5-2-13-2-19 3zM24 12v30",
+	home: "M8 23v-9h32v9M4 23h8v8h24v-8h8v15H4zM9 38v5M39 38v5",
+	sports: "M6 18v12M13 12v24M35 12v24M42 18v12M13 24h22",
+	cars: "M6 34V24l6-12h24l6 12v10zM6 24h36M12 34v6M36 34v6M13 29h3M32 29h3",
+	baby: "M19 18h10v22a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4zM17 12h14v6H17zM21 12c0-10 6-10 6 0M19 27h5M19 33h5",
+	toys: "M14 14h20c8 0 12 22 6 23-4 1-7-7-10-7H18c-3 0-6 8-10 7-6-1-2-23 6-23zM14 20v8M10 24h8M32 22h.1M37 26h.1",
+	health: "M24 42S5 31 5 17c0-11 14-14 19-4 5-10 19-7 19 4 0 14-19 25-19 25zM24 18v12M18 24h12",
+	art: "M24 6C12 6 5 14 5 24s9 18 19 18c6 0 2-8 7-10s12 2 12-8c0-11-8-18-19-18zM15 20h.1M24 15h.1M33 20h.1M15 31h.1",
+	music: "M18 36V10l22-4v26M18 18l22-4M18 36a6 5 0 1 1-12 0 6 5 0 1 1 12 0M40 32a6 5 0 1 1-12 0 6 5 0 1 1 12 0",
+	pets: "M24 24c-7 0-14 10-11 15s7 1 11 1 8 4 11-1-4-15-11-15zM9 22h.1M17 11h.1M31 11h.1M39 22h.1",
+	industrial: "M5 42V20l12 8v-8l12 8V8h10l4 34zM12 35h4M23 35h4",
+	others: "M6 10h15v15H6zM35 9l8 16H27zM13.5 30a7 7 0 1 0 .1 0M35 30v14M28 37h14",
+};
+
+function CategoryCard({
 	category,
-	shape,
 	selected,
 	onClick,
 }: {
 	category: (typeof categories)[number];
-	shape: string;
 	selected: boolean;
 	onClick: () => void;
 }) {
@@ -152,43 +184,46 @@ function PinCard({
 			onClick={onClick}
 			aria-pressed={selected}
 			title={category.description}
-			className="group mb-3 block w-full break-inside-avoid text-left focus:outline-none sm:mb-4"
+			className="group min-w-0 rounded-2xl text-center outline-offset-2 focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#9B65E8]"
 		>
-			<div
-				className={`relative overflow-hidden rounded-2xl bg-[#e9e2ed] ${shape} group-focus-visible:ring-4 group-focus-visible:ring-[#5420A8]/40 ${
-					selected ? "ring-[3px] ring-[#5420A8] ring-offset-2 ring-offset-[#faf8f5]" : ""
-				}`}
-			>
-				<img
-					src={category.image.replace("w=800", "w=400")}
-					alt=""
-					loading="lazy"
-					className="absolute inset-0 h-full w-full object-cover"
-				/>
-				<div
-					className={`absolute inset-0 transition-colors ${
-						selected ? "bg-[#24133F]/35" : "group-hover:bg-black/25"
-					}`}
-				/>
-				<span
-					className={`absolute right-2 top-2 rounded-full px-3 py-1.5 text-[11px] font-bold text-white shadow-md transition-opacity ${
-						selected
-							? "bg-[#24133F]"
-							: "bg-[#5420A8] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-					}`}
-				>
-					{selected ? "✓ Selected" : "Select"}
-				</span>
-			</div>
-
 			<span
-				className={`mt-2 block px-1 text-xs font-bold leading-4 sm:text-[13px] ${
-					selected ? "text-[#5420A8]" : ""
+				className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl text-[#5420A8] transition group-active:scale-95 ${
+					selected ? "bg-[#fff4e9] ring-[3px] ring-[#F97316]" : "bg-[#eee7f8] group-hover:bg-[#e4d8f5]"
 				}`}
 			>
+				<svg viewBox="0 0 48 48" className="h-1/2 w-1/2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+					<path d={categoryArt[category.file]} />
+				</svg>
+				{selected && (
+					<svg viewBox="0 0 24 24" className="absolute right-1.5 top-1.5 h-6 w-6" aria-hidden="true">
+						<circle cx="12" cy="12" r="11" fill="#F97316" />
+						<path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+					</svg>
+				)}
+			</span>
+			<span className={`mt-1.5 block break-words text-[11px] font-bold leading-tight sm:text-xs ${selected ? "text-[#5420A8]" : ""}`}>
 				{category.name}
 			</span>
 		</button>
+	);
+}
+
+// Line drawings for each city
+const cityArt: Record<string, string> = {
+	Sunyani: "M24 42V28M24 30l-6-5M24 33l6-5M14 28a8 8 0 0 1 1-15 10 10 0 0 1 18 0 8 8 0 0 1 1 15c-4 3-16 3-20 0zM10 42h28",
+	Kumasi: "M8 20l4-10h24l4 10zM8 20c0 5 8 5 8 0 0 5 8 5 8 0 0 5 8 5 8 0 0 5 8 5 8 0M12 24v18M36 24v18M12 33h24M6 42h36",
+	Accra: "M8 42V16h32v26M16 42V29a8 8 0 0 1 16 0v13M6 16h36M24 3l2 5h5l-4 3 1.5 5-4.500-3-4.500 3 1.500-5-4-3h5zM4 42h40",
+	Takoradi: "M8 30h32l-5 9H13zM14 30v-8h14v8M19 22v-7h6v7M33 30V12l8 6h-8M4 43c4-3 6 3 10 0s6 3 10 0 6 3 10 0 6 3 10 0",
+	"Cape Coast": "M6 40V20h5v4h4v-4h5v8h8v-8h5v4h4v-4h5v20zM20 40v-6a4 4 0 0 1 8 0v6M24 20V8l8 3-8 3M4 40h40",
+	Tamale: "M6 24L18 10l12 14zM10 24v16h16V24M15 40v-8h6v8M28 30l8-9 8 9M31 30v10h10V30M4 40h40",
+	Other: "M24 43S11 30 11 19a13 13 0 0 1 26 0c0 11-13 24-13 24zM24 24a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
+};
+
+function CityIcon({ city, className = "h-10 w-10" }: { city: string; className?: string }) {
+	return (
+		<svg viewBox="0 0 48 48" className={`${className} shrink-0`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+			<path d={cityArt[city] || cityArt.Other} />
+		</svg>
 	);
 }
 
@@ -214,12 +249,10 @@ export default function SellerOnboardingPage() {
 	useEffect(() => {
 		try {
 			const parsed = JSON.parse(localStorage.getItem("koomboSellerCategories") || "[]");
-
 			if (Array.isArray(parsed)) {
 				// Remove categories that are no longer supported.
 				setSelectedCategories(parsed.filter((name) => categories.some((c) => c.name === name)));
 			}
-
 			setSelectedLocation(localStorage.getItem("koomboSellerLocation") || "");
 			setOtherLocation(localStorage.getItem("koomboSellerOtherLocation") || "");
 		} catch {
@@ -239,7 +272,6 @@ export default function SellerOnboardingPage() {
 			if (event.key === "ArrowRight" && step < 2) goToStep(step + 1);
 			if (event.key === "ArrowLeft" && step > 0 && step <= 2) goToStep(step - 1);
 		};
-
 		window.addEventListener("keydown", handleKey);
 		return () => window.removeEventListener("keydown", handleKey);
 	}, [step]);
@@ -248,14 +280,12 @@ export default function SellerOnboardingPage() {
 		const updated = selectedCategories.includes(name)
 			? selectedCategories.filter((item) => item !== name)
 			: [...selectedCategories, name];
-
 		setSelectedCategories(updated);
 		save("koomboSellerCategories", JSON.stringify(updated));
 	};
 
 	const continueToSetup = () => {
 		if (selectedCategories.length === 0 || locationMissing) return;
-
 		setLoading(true);
 		save("koomboSellerCategories", JSON.stringify(selectedCategories));
 		save("koomboSellerLocation", selectedLocation);
@@ -275,20 +305,15 @@ export default function SellerOnboardingPage() {
 							<span className="text-[9px] font-black tracking-[.2em] text-[#5420A8]">SELLER</span>
 						</div>
 					</Link>
-
 					<div className="flex items-center gap-5">
 						<span className="hidden text-sm font-semibold text-[#8b8492] sm:block">
 							Step {step + 1} of {totalSteps}
 						</span>
-						<Link
-							href="/seller/signin"
-							className="rounded-full px-5 py-2.5 text-sm font-bold text-[#716979] no-underline transition hover:bg-white"
-						>
+						<Link href="/seller/signin" className="rounded-full px-5 py-2.5 text-sm font-bold text-[#716979] no-underline transition hover:bg-white">
 							Skip
 						</Link>
 					</div>
 				</div>
-
 				<div className="h-[5px] w-full bg-[#eee9e5]">
 					<div
 						className="relative h-full overflow-hidden rounded-r-full bg-gradient-to-r from-[#5420A8] to-[#9B65E8] transition-all duration-700 ease-out"
@@ -299,14 +324,12 @@ export default function SellerOnboardingPage() {
 				</div>
 			</header>
 
-			<div className="mx-auto max-w-[1600px] px-5 py-8 sm:px-8 lg:px-14 lg:py-12 xl:px-20">
+			<div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-8 lg:px-14 lg:py-12 xl:px-20">
 				{step < 2 && (
 					<section
 						key={step}
-						className={`grid min-h-[650px] items-center gap-10 lg:grid-cols-2 lg:gap-16 ${
-							direction === 1
-								? "animate-[introEnter_.5s_ease_both]"
-								: "animate-[introEnterReverse_.5s_ease_both]"
+						className={`grid items-center gap-8 lg:min-h-[650px] lg:grid-cols-2 lg:gap-16 ${
+							direction === 1 ? "animate-[introEnter_.5s_ease_both]" : "animate-[introEnterReverse_.5s_ease_both]"
 						}`}
 					>
 						<div className="order-2 lg:order-1">
@@ -314,40 +337,35 @@ export default function SellerOnboardingPage() {
 								<span className="h-2 w-2 rounded-full bg-[#5420A8]" />
 								{slides[step].eyebrow}
 							</div>
-							<h1 className="max-w-[650px] text-[43px] font-black leading-[1.05] tracking-[-.055em] sm:text-6xl lg:text-7xl xl:text-[82px]">
+							<h1 className="max-w-[650px] text-[34px] font-black leading-[1.05] tracking-[-.055em] sm:text-6xl lg:text-7xl xl:text-[82px]">
 								{slides[step].title}
 							</h1>
-							<p className="mt-6 max-w-[510px] text-base leading-8 text-[#817987] sm:text-lg lg:text-xl">
+							<p className="mt-5 max-w-[510px] text-base leading-7 text-[#817987] sm:text-lg lg:text-xl">
 								{slides[step].description}
 							</p>
-
-							<div className="mt-9 flex items-center gap-3">
+							<div className="mt-7 flex items-center gap-3">
 								{slides.map((item, i) => (
 									<button
 										key={item.eyebrow}
 										type="button"
 										onClick={() => goToStep(i)}
 										aria-label={`Go to slide ${i + 1}`}
-										className={`h-2 rounded-full transition-all ${
-											step === i ? "w-10 bg-[#5420A8]" : "w-2 bg-[#d8d0df]"
-										}`}
+										className={`h-2 rounded-full transition-all ${step === i ? "w-10 bg-[#5420A8]" : "w-2 bg-[#d8d0df]"}`}
 									/>
 								))}
 							</div>
-
-							<div className="mt-9 flex gap-3">
+							<div className="mt-7 flex gap-3">
 								{step > 0 && (
 									<button type="button" onClick={() => goToStep(step - 1)} className={secondary}>
 										Back
 									</button>
 								)}
-								<button type="button" onClick={() => goToStep(step + 1)} className={`${primary} min-w-[190px]`}>
+								<button type="button" onClick={() => goToStep(step + 1)} className={`${primary} flex-1 sm:min-w-[190px] sm:flex-none`}>
 									Continue <span className="text-xl">→</span>
 								</button>
 							</div>
 						</div>
-
-						<div className="order-1 lg:order-2">
+						<div className="order-1 min-w-0 lg:order-2">
 							<PinterestVisual slide={step} />
 						</div>
 					</section>
@@ -362,19 +380,18 @@ export default function SellerOnboardingPage() {
 							</p>
 						</div>
 
-						<div className="columns-3 gap-3 px-1 pt-1 sm:columns-4 sm:gap-4 lg:columns-5 xl:columns-6">
-							{categories.map((category, index) => (
-								<PinCard
+						<div className="mx-auto grid max-w-[900px] grid-cols-[repeat(auto-fill,minmax(88px,1fr))] items-start gap-x-2.5 gap-y-4 px-1 pt-1 sm:grid-cols-[repeat(auto-fill,minmax(120px,1fr))] sm:gap-x-4">
+							{categories.map((category) => (
+								<CategoryCard
 									key={category.name}
 									category={category}
-									shape={pinShapes[index % pinShapes.length]}
 									selected={selectedCategories.includes(category.name)}
 									onClick={() => toggleCategory(category.name)}
 								/>
 							))}
 						</div>
 
-						<div className="sticky bottom-0 z-20 mt-6 border-t border-[#eee9e5] bg-[#faf8f5]/95 py-4 backdrop-blur-xl">
+						<div className="sticky bottom-0 z-20 mt-6 border-t border-[#eee9e5] bg-[#faf8f5]/95 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl">
 							<div className="mx-auto flex max-w-[640px] items-center justify-between gap-3">
 								<button type="button" onClick={() => goToStep(1)} className={secondary}>
 									Back
@@ -382,12 +399,7 @@ export default function SellerOnboardingPage() {
 								<p aria-live="polite" className="text-xs font-bold text-[#5420A8] sm:text-sm">
 									{selectedCategories.length} selected
 								</p>
-								<button
-									type="button"
-									disabled={selectedCategories.length === 0}
-									onClick={() => goToStep(3)}
-									className={primary}
-								>
+								<button type="button" disabled={selectedCategories.length === 0} onClick={() => goToStep(3)} className={primary}>
 									Continue
 								</button>
 							</div>
@@ -396,7 +408,7 @@ export default function SellerOnboardingPage() {
 				)}
 
 				{step === 3 && (
-					<section className="mx-auto grid max-w-[1100px] animate-[introEnter_.5s_ease_both] items-center gap-12 lg:grid-cols-[.9fr_1.1fr]">
+					<section className="mx-auto grid max-w-[1100px] animate-[introEnter_.5s_ease_both] items-center gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-12">
 						<div>
 							<div className={`${badge} mb-5`}>STEP 4 · YOUR LOCATION</div>
 							<h1 className={heading}>Where is your business located?</h1>
@@ -405,7 +417,7 @@ export default function SellerOnboardingPage() {
 								products available around them.
 							</p>
 							<div className="mt-8 flex items-center gap-3 rounded-3xl bg-[#eee7f8] p-5">
-								<span className="text-2xl">📍</span>
+								<CityIcon city="Other" className="h-8 w-8 text-[#5420A8]" />
 								<div>
 									<p className="text-sm font-extrabold text-[#5420A8]">Reach nearby customers</p>
 									<p className="mt-1 text-xs leading-5 text-[#817987]">
@@ -415,14 +427,12 @@ export default function SellerOnboardingPage() {
 							</div>
 						</div>
 
-						<div className="rounded-[30px] border border-[#eee9e5] bg-white p-5 shadow-[0_20px_60px_rgba(36,19,63,.05)] sm:p-8">
+						<div className="rounded-[30px] border border-[#eee9e5] bg-white p-4 shadow-[0_20px_60px_rgba(36,19,63,.05)] sm:p-8">
 							<h2 className="mb-2 text-xl font-black">Select your city</h2>
 							<p className="mb-6 text-sm text-[#817987]">Where do you currently operate?</p>
-
-							<div className="grid gap-3 sm:grid-cols-2">
+							<div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
 								{locations.map((location) => {
 									const active = selectedLocation === location;
-
 									return (
 										<button
 											key={location}
@@ -432,24 +442,15 @@ export default function SellerOnboardingPage() {
 												setSelectedLocation(location);
 												save("koomboSellerLocation", location);
 											}}
-											className={`flex min-h-[85px] items-center justify-between rounded-2xl border-2 px-5 py-4 text-left transition-all hover:-translate-y-1 hover:shadow-lg ${
-												active
-													? "border-[#5420A8] bg-[#f2ebfb] text-[#5420A8]"
-													: "border-[#eee9e5] bg-white hover:border-[#d8c6ef]"
+											className={`flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 px-1 py-3 text-center transition-colors ${
+												location === "Other" ? "col-span-3 sm:col-span-2" : ""
+											} ${
+												active ? "border-[#5420A8] bg-[#5420A8] text-white" : "border-[#eee9e5] bg-[#faf8f5] text-[#5420A8] hover:border-[#9B65E8]"
 											}`}
 										>
-											<span className="flex items-center gap-3 font-bold">
-												<span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f1ecf6] text-lg">
-													{location === "Other" ? "📍" : "🏙️"}
-												</span>
+											<CityIcon city={location} />
+											<span className={`text-xs font-bold sm:text-sm ${active ? "text-white" : "text-[#24133F]"}`}>
 												{location}
-											</span>
-											<span
-												className={`grid h-6 w-6 place-items-center rounded-full border text-xs ${
-													active ? "border-[#5420A8] bg-[#5420A8] text-white" : "border-[#ded8e4] bg-white"
-												}`}
-											>
-												{active ? "✓" : ""}
 											</span>
 										</button>
 									);
@@ -488,7 +489,7 @@ export default function SellerOnboardingPage() {
 				)}
 
 				{step === 4 && (
-					<section className="mx-auto grid max-w-[1100px] animate-[introEnter_.5s_ease_both] items-center gap-12 lg:grid-cols-2">
+					<section className="mx-auto grid max-w-[1100px] animate-[introEnter_.5s_ease_both] items-center gap-8 lg:grid-cols-2 lg:gap-12">
 						<div>
 							<div className={`${badge} mb-5`}>STEP 5 · ALMOST THERE</div>
 							<h1 className={heading}>Let&apos;s get your store ready.</h1>
@@ -513,7 +514,7 @@ export default function SellerOnboardingPage() {
 							</div>
 						</div>
 
-						<div className="rounded-[32px] border border-[#eee9e5] bg-white p-6 shadow-[0_20px_60px_rgba(36,19,63,.06)] sm:p-9">
+						<div className="rounded-[32px] border border-[#eee9e5] bg-white p-5 shadow-[0_20px_60px_rgba(36,19,63,.06)] sm:p-9">
 							<div className="mb-6 flex items-center gap-4">
 								<KoomboLogo className="h-14 w-14" />
 								<div>
@@ -521,7 +522,6 @@ export default function SellerOnboardingPage() {
 									<p className="text-xs text-[#817987]">Your business at a glance</p>
 								</div>
 							</div>
-
 							<div className="rounded-2xl bg-[#faf8f5] p-5">
 								<p className="text-[10px] font-black tracking-widest text-[#958b9e]">BUSINESS CATEGORIES</p>
 								<div className="mt-3 flex flex-wrap gap-2">
@@ -532,21 +532,19 @@ export default function SellerOnboardingPage() {
 									))}
 								</div>
 							</div>
-
 							<div className="mt-4 rounded-2xl bg-[#faf8f5] p-5">
 								<p className="text-[10px] font-black tracking-widest text-[#958b9e]">BUSINESS LOCATION</p>
-								<p className="mt-3 font-extrabold text-[#5420A8]">
-									📍 {selectedLocation === "Other" ? otherLocation : selectedLocation}
+								<p className="mt-3 flex items-center gap-2 font-extrabold text-[#5420A8]">
+									<CityIcon city={selectedLocation} className="h-7 w-7" />
+									{selectedLocation === "Other" ? otherLocation : selectedLocation}
 								</p>
 							</div>
-
 							<div className="mt-6 rounded-2xl bg-[#f2ebfb] p-4">
 								<p className="text-sm font-bold text-[#5420A8]">You&apos;re one step closer!</p>
 								<p className="mt-1 text-xs leading-5 text-[#817987]">
 									Complete your seller setup to start building your business on Koombo.
 								</p>
 							</div>
-
 							<div className="mt-7 flex flex-col gap-3 sm:flex-row">
 								<button type="button" onClick={() => goToStep(3)} className={secondary}>
 									← Back
@@ -569,16 +567,6 @@ export default function SellerOnboardingPage() {
 					from { transform: translateY(-50%); }
 					to { transform: translateY(0); }
 				}
-				@keyframes cardFloat {
-					0%, 100% { transform: translateY(0); }
-					50% { transform: translateY(-12px); }
-				}
-				.float-card-0 { animation: cardFloat 5s ease-in-out infinite; }
-				.float-card-1 { animation: cardFloat 6s ease-in-out infinite -1s; }
-				.float-card-2 { animation: cardFloat 5.5s ease-in-out infinite -2s; }
-				.float-card-3 { animation: cardFloat 6.5s ease-in-out infinite -3s; }
-				.float-card-4 { animation: cardFloat 5s ease-in-out infinite -4s; }
-				.float-card-5 { animation: cardFloat 6s ease-in-out infinite -2.5s; }
 				@keyframes introEnter {
 					from { opacity: 0; transform: translateY(20px); }
 					to { opacity: 1; transform: none; }
@@ -592,7 +580,6 @@ export default function SellerOnboardingPage() {
 					to { transform: translateX(200%); }
 				}
 				@media (prefers-reduced-motion: reduce) {
-					.float-card,
 					[class*="animate-"] {
 						animation: none !important;
 						transition: none !important;
